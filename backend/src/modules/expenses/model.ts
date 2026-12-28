@@ -55,20 +55,13 @@ export async function find({
     };
   }
 
-  if (startDate) {
+  // Build one date filter so startDate and endDate can be combined
+  if (startDate || endDate) {
     filters = {
       ...filters,
       date: {
-        $gte: new Date(startDate),
-      },
-    };
-  }
-
-  if (endDate) {
-    filters = {
-      ...filters,
-      date: {
-        $lte: new Date(endDate),
+        ...(startDate && { $gte: new Date(startDate) }),
+        ...(endDate && { $lte: new Date(endDate) }),
       },
     };
   }
