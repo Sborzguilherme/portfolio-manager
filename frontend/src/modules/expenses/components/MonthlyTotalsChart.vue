@@ -10,7 +10,8 @@ import {
   type ChartData,
   type ChartOptions,
 } from 'chart.js'
-import { useOsTheme, useThemeVars } from 'naive-ui'
+import { useThemeVars } from 'naive-ui'
+import { useThemeMode } from '@/theme/mode'
 import { formatCurrency } from '@/lib/format'
 import type { MonthSummary } from '../types'
 
@@ -26,15 +27,14 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [month: number] }>()
 
 const themeVars = useThemeVars()
-const osTheme = useOsTheme()
-const isDark = computed(() => osTheme.value === 'dark')
+const { isDark } = useThemeMode()
 
-// One hue (blue): the selected month at full strength, the rest a step that recedes but still
-// keeps >= 2:1 contrast with the surface (step 250 on light, 550 on dark)
+// One hue (the indigo accent): the selected month at full strength, the rest a step that
+// recedes but keeps >= 2:1 contrast with the card (validated with the dataviz palette checker)
 const colors = computed(() =>
   isDark.value
-    ? { selected: '#338ced', other: '#1b64be' }
-    : { selected: '#257de0', other: '#84b9f3' },
+    ? { selected: '#818cf8', other: '#4338ca' }
+    : { selected: '#4f46e5', other: '#818cf8' },
 )
 
 const monthName = (month: number, style: 'short' | 'long') =>
@@ -50,9 +50,9 @@ const data = computed<ChartData<'bar'>>(() => ({
         m.month === props.selectedMonth ? colors.value.selected : colors.value.other,
       ),
       hoverBackgroundColor: colors.value.selected,
-      borderRadius: { topLeft: 4, topRight: 4 },
+      borderRadius: { topLeft: 6, topRight: 6 },
       borderSkipped: 'bottom',
-      maxBarThickness: 40,
+      maxBarThickness: 36,
     },
   ],
 }))
@@ -74,6 +74,9 @@ const options = computed<ChartOptions<'bar'>>(() => ({
     legend: { display: false },
     tooltip: {
       displayColors: false,
+      padding: 10,
+      cornerRadius: 8,
+      titleFont: { weight: 600 },
       callbacks: {
         title: (items) => `${monthName(items[0].dataIndex + 1, 'long')} ${props.year}`,
         label: (item) => {

@@ -41,7 +41,9 @@ const rows = computed(() => {
       >
         <td class="name">{{ row.category }}</td>
         <td class="bar-cell">
-          <div class="bar" :style="{ width: row.width }" />
+          <div class="track">
+            <div class="bar" :style="{ width: row.width }" />
+          </div>
         </td>
         <td class="num strong">{{ formatCurrency(row.total) }}</td>
         <td class="num muted">{{ row.share }}</td>
@@ -53,48 +55,62 @@ const rows = computed(() => {
 
 <style scoped>
 .breakdown {
-  /* Single-hue magnitude bars: blue step 450 on light, step 400 on dark */
-  --bar-color: #257de0;
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 
-@media (prefers-color-scheme: dark) {
-  .breakdown {
-    --bar-color: #338ced;
-  }
-}
-
 th {
-  padding: 0 0.5rem 0.5rem;
+  padding: 0 0.75rem 0.6rem;
+  color: var(--pm-text-muted);
+  font-size: 0.85rem;
   font-weight: 500;
   text-align: left;
-  opacity: 0.6;
 }
 
 td {
-  padding: 0.45rem 0.5rem;
+  padding: 0.6rem 0.75rem;
 }
 
-tbody tr:hover {
-  background: rgba(128, 128, 128, 0.08);
+tbody tr {
+  border-radius: 10px;
+}
+
+tbody tr:hover td {
+  background: var(--pm-soft);
+}
+
+tbody tr:hover td:first-child {
+  border-radius: 10px 0 0 10px;
+}
+
+tbody tr:hover td:last-child {
+  border-radius: 0 10px 10px 0;
 }
 
 .name {
   width: 22%;
   white-space: nowrap;
+  font-weight: 500;
 }
 
 .bar-cell {
   width: 40%;
 }
 
+/* Track + fill: the fill is scaled to the largest category */
+.track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--pm-bar-track);
+  overflow: hidden;
+}
+
 .bar {
-  height: 10px;
-  min-width: 2px;
-  border-radius: 0 4px 4px 0;
-  background: var(--bar-color);
+  height: 100%;
+  min-width: 4px;
+  border-radius: 999px;
+  background: var(--pm-bar);
 }
 
 .num {
@@ -103,11 +119,11 @@ tbody tr:hover {
 }
 
 .strong {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .muted {
-  opacity: 0.65;
+  color: var(--pm-text-muted);
 }
 
 .sr-only {

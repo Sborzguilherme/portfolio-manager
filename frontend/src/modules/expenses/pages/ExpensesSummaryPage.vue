@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NAlert, NButton, NCard, NDatePicker, NEmpty, NSkeleton } from 'naive-ui'
+import { NAlert, NButton, NCard, NDatePicker, NEmpty, NIcon, NSkeleton } from 'naive-ui'
+import { ArrowDownOutline, ArrowUpOutline, RemoveOutline } from '@vicons/ionicons5'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency } from '@/lib/format'
@@ -54,13 +55,24 @@ const change = computed(() => {
 })
 
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
-const changeText = computed(() => {
+
+// Amount and percentage are shown separately: "+R$ 1.788,71" and a chip "▲ 37.9%"
+const changeAmount = computed(() => {
   const c = change.value
   if (!c) return '—'
   const sign = c.diff > 0 ? '+' : c.diff < 0 ? '−' : ''
-  const pct = c.pct === null ? '' : ` (${sign}${percent.format(Math.abs(c.pct))})`
-  return `${sign}${formatCurrency(Math.abs(c.diff))}${pct}`
+  return `${sign}${formatCurrency(Math.abs(c.diff))}`
 })
+const changePercent = computed(() =>
+  change.value?.pct == null ? '' : percent.format(Math.abs(change.value.pct)),
+)
+const changeIcon = computed(() =>
+  (change.value?.diff ?? 0) > 0
+    ? ArrowUpOutline
+    : (change.value?.diff ?? 0) < 0
+      ? ArrowDownOutline
+      : RemoveOutline,
+)
 
 const topCategory = computed(() => selected.value?.categories[0])
 
@@ -97,23 +109,35 @@ function goToTransactions() {
   <template v-else>
     <!-- Headline numbers for the selected month -->
     <div class="kpis">
-      <NCard :bordered="false" size="small">
-        <div class="kpi-label">Spent in {{ selectedLabel }}</div>
-        <NSkeleton v-if="isPending" text style="width: 60%" />
-        <div v-else class="kpi-value">{{ formatCurrency(selected?.total ?? 0) }}</div>
+      <NCard :bordered="false">
+        <div class="pm-kpi-label">Spent in {{ selectedLabel }}</div>
+        <NSkeleton v-if="isPending" text class="kpi-skeleton" />
+        <div v-else class="pm-kpi-value">{{ formatCurrency(selected?.total ?? 0) }}</div>
+        <div class="pm-kpi-note">
+          {{ selected?.count ?? 0 }} expense{{ selected?.count === 1 ? '' : 's' }}
+        </div>
       </NCard>
-      <NCard :bordered="false" size="small">
-        <div class="kpi-label">Compared with {{ previousLabel }}</div>
-        <NSkeleton v-if="isPending" text style="width: 60%" />
-        <div v-else class="kpi-value">{{ changeText }}</div>
-        <div v-if="previous" class="kpi-note">{{ formatCurrency(previous.total) }} last month</div>
+      <NCard :bordered="false">
+        <div class="pm-kpi-label">Compared with {{ previousLabel }}</div>
+        <NSkeleton v-if="isPending" text class="kpi-skeleton" />
+        <div v-else class="pm-kpi-value change">
+          <span>{{ changeAmount }}</span>
+          <span v-if="change && change.pct !== null" class="pm-chip">
+            <NIcon :size="14"><component :is="changeIcon" /></NIcon>
+            {{ changePercent }}
+          </span>
+        </div>
+        <div v-if="previous" class="pm-kpi-note">
+          {{ formatCurrency(previous.total) }} in {{ previousLabel }}
+        </div>
       </NCard>
-      <NCard :bordered="false" size="small">
-        <div class="kpi-label">Expenses</div>
-        <NSkeleton v-if="isPending" text style="width: 40%" />
-        <div v-else class="kpi-value">{{ selected?.count ?? 0 }}</div>
-        <div v-if="topCategory" class="kpi-note">
-          Largest: {{ topCategory.category }} ({{ formatCurrency(topCategory.total) }})
+      <NCard :bordered="false">
+        <div class="pm-kpi-label">Largest category</div>
+        <NSkeleton v-if="isPending" text class="kpi-skeleton" />
+        <div v-else class="pm-kpi-value">{{ topCategory?.category ?? '—' }}</div>
+        <div v-if="topCategory && selected" class="pm-kpi-note">
+          {{ formatCurrency(topCategory.total) }} ·
+          {{ percent.format(topCategory.total / selected.total) }} of the month
         </div>
       </NCard>
     </div>
@@ -158,26 +182,25 @@ function goToTransactions() {
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
   margin-bottom: 1rem;
 }
 
-.kpi-label {
-  opacity: 0.65;
-  margin-bottom: 0.35rem;
+.kpi-skeleton {
+  width: 60%;
+  height: 2.2rem;
+  margin-top: 0.35rem;
 }
 
-.kpi-value {
-  font-size: 1.6rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.change {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
 }
 
-.kpi-note {
-  margin-top: 0.25rem;
-  opacity: 0.65;
-  font-size: 0.9em;
+.change .pm-chip {
+  letter-spacing: 0;
 }
 
 .section {

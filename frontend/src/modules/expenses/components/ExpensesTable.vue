@@ -35,7 +35,7 @@ const icon = (component: typeof CreateOutline) => () =>
   h(NIcon, null, { default: () => h(component) })
 
 const columns: DataTableColumns<Expense> = [
-  { title: 'Date', key: 'date', width: 110 },
+  { title: 'Date', key: 'date', width: 124 },
   { title: 'Description', key: 'description', ellipsis: { tooltip: true } },
   {
     title: 'Category',

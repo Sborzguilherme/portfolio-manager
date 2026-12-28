@@ -1,4 +1,32 @@
-/* Global colors and fonts come from Naive UI's <NGlobalStyle>; this file only holds resets. */
+/*
+ * Global styles. Colors and fonts mostly come from Naive UI's theme (src/theme/overrides.ts);
+ * the variables below cover the custom pieces, switched by <html data-theme> (src/theme/mode.ts).
+ */
+:root {
+  color-scheme: light;
+  --pm-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --pm-text-strong: #0f172a;
+  --pm-text-muted: #64748b;
+  --pm-soft: #f1f3f7;
+  --pm-accent: #4f46e5;
+  --pm-accent-soft: rgba(79, 70, 229, 0.1);
+  /* Data bars: indigo ramp, validated for contrast against the card surface */
+  --pm-bar: #4f46e5;
+  --pm-bar-track: #eef0f5;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --pm-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --pm-text-strong: #f8fafc;
+  --pm-text-muted: #94a3b8;
+  --pm-soft: rgba(255, 255, 255, 0.06);
+  --pm-accent: #818cf8;
+  --pm-accent-soft: rgba(129, 140, 248, 0.16);
+  --pm-bar: #818cf8;
+  --pm-bar-track: rgba(255, 255, 255, 0.06);
+}
+
 *,
 *::before,
 *::after {
@@ -12,10 +40,56 @@ html {
 body {
   margin: 0;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
 }
 
 /* Menu labels are RouterLinks: inherit the menu's own colors */
 .n-menu a {
   color: inherit;
   text-decoration: none;
+}
+
+/* Cards float on the gray page with a soft shadow (a hairline ring in dark mode) */
+.n-card {
+  box-shadow: var(--pm-card-shadow);
+}
+
+/* Money and counts line up in columns */
+.n-data-table td,
+.pm-number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small headline-number building blocks, reused by summary pages */
+.pm-kpi-label {
+  color: var(--pm-text-muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.pm-kpi-value {
+  margin-top: 0.35rem;
+  color: var(--pm-text-strong);
+  font-size: 1.9rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pm-kpi-note {
+  margin-top: 0.35rem;
+  color: var(--pm-text-muted);
+  font-size: 0.9rem;
+}
+
+.pm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--pm-soft);
+  font-size: 0.85rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
