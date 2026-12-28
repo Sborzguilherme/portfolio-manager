@@ -1,3 +1,5 @@
+import { createReadStream } from 'fs';
+import { parse } from 'fast-csv';
 import { CreateExpense, ExpenseCSVDto } from './types';
 import { fromStringToDate } from '../../utils';
 import { DATE_FORMAT } from '../../constants';
@@ -56,4 +58,18 @@ export function formatExpensesFromCSV(item: ExpenseCSVDto): CreateExpense {
     value,
     installments,
   };
+}
+
+/** Read all rows of a CSV file (first line = headers). Rejects on read or parse errors. */
+export function readCsvRows(path: string): Promise<ExpenseCSVDto[]> {
+  return new Promise((resolve, reject) => {
+    const rows: ExpenseCSVDto[] = [];
+
+    createReadStream(path)
+      .on('error', reject)
+      .pipe(parse({ headers: true }))
+      .on('error', reject)
+      .on('data', (row: ExpenseCSVDto) => rows.push(row))
+      .on('end', () => resolve(rows));
+  });
 }

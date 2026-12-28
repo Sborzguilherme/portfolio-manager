@@ -10,6 +10,8 @@ export function errorHandler(err: Error, _req: Request, res: Response, _next: Ne
     message = err.message;
 
     console.log(`[${err.method} error]`, err.stack);
+  } else {
+    console.log('[unhandled error]', err);
   }
 
   return res.status(status).send({ success: false, message });

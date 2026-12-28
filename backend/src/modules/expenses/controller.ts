@@ -1,11 +1,10 @@
 import { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
-import { createReadStream } from 'fs';
-import { parse } from 'fast-csv';
+import { unlink } from 'fs/promises';
 import * as ExpensesModel from './model';
-import { CreateExpenseDto, ExpenseCSVDto, GetExpensesQueryDto, UpdateExpenseDto } from './types';
-import { formatExpensesFromCSV } from './csv';
-import { APIError } from '../../APIError';
+import { CreateExpense, CreateExpenseDto, GetExpensesQueryDto, UpdateExpenseDto } from './types';
+import { formatExpensesFromCSV, readCsvRows } from './csv';
+import { APIError, toAPIError } from '../../APIError';
 import { HTTP_ERRORS } from '../../constants';
 import {
   createExpenseFromDto,
@@ -28,7 +27,7 @@ export async function getExpenseById(req: Request, res: Response, next: NextFunc
 
     return res.status(StatusCodes.OK).send(fromExpenseToDto(expense));
   } catch (error) {
-    next(new APIError({ method: getExpenseById.name }));
+    next(toAPIError(error, getExpenseById.name));
     return true;
   }
 }
@@ -42,7 +41,7 @@ export async function getExpenses(req: Request, res: Response, next: NextFunctio
 
     return res.status(StatusCodes.OK).send({ expenses: formattedExpenses, total: result.total });
   } catch (error) {
-    next(new APIError({ method: getExpenses.name }));
+    next(toAPIError(error, getExpenses.name));
     return true;
   }
 }
@@ -55,7 +54,7 @@ export async function createExpense(req: Request, res: Response, next: NextFunct
 
     return res.status(StatusCodes.CREATED).send({ _id });
   } catch (error) {
-    next(new APIError({ method: createExpense.name }));
+    next(toAPIError(error, createExpense.name));
     return true;
   }
 }
@@ -67,7 +66,7 @@ export async function updateExpense(req: Request, res: Response, next: NextFunct
     const expense = await ExpensesModel.findOne(_id);
 
     if (!expense) {
-      next(new APIError({ method: createExpense.name, ...HTTP_ERRORS.NOT_FOUND }));
+      throw new APIError({ method: updateExpense.name, ...HTTP_ERRORS.NOT_FOUND });
     }
 
     const updateExpensePayload = updateExpenseFromDto(req.body as UpdateExpenseDto);
@@ -76,7 +75,7 @@ export async function updateExpense(req: Request, res: Response, next: NextFunct
 
     return res.status(StatusCodes.OK).send(updatedExpense);
   } catch (error) {
-    next(new APIError({ method: createExpense.name }));
+    next(toAPIError(error, updateExpense.name));
     return true;
   }
 }
@@ -87,38 +86,56 @@ export async function deleteExpense(req: Request, res: Response, next: NextFunct
     const deletedExpense = await ExpensesModel.deleteOne(_id);
 
     if (!deletedExpense) {
-      next(new APIError({ method: deleteExpense.name, ...HTTP_ERRORS.NOT_FOUND }));
+      throw new APIError({ method: deleteExpense.name, ...HTTP_ERRORS.NOT_FOUND });
     }
 
     return res.status(StatusCodes.NO_CONTENT).send();
   } catch (error) {
-    next(new APIError({ method: deleteExpense.name }));
+    next(toAPIError(error, deleteExpense.name));
     return true;
   }
 }
 
+function invalidCsvError(reason: string) {
+  return new APIError({
+    method: importExpenses.name,
+    status: HTTP_ERRORS.VALIDATION_ERROR.status,
+    message: `Invalid CSV file: ${reason}`,
+  });
+}
+
 export async function importExpenses(req: Request, res: Response, next: NextFunction) {
+  const file = req.file;
+
   try {
-    const path = `./tmp/${req?.file?.filename}`;
-    const expenses: ExpenseCSVDto[] = [];
+    if (!file) {
+      throw invalidCsvError('no file uploaded (expected form field "csvFile")');
+    }
 
-    createReadStream(path)
-      .pipe(parse({ headers: true }))
-      .on('error', (error) => {
-        throw error.message;
-      })
-      .on('data', (row: ExpenseCSVDto) => {
-        expenses.push(row);
-      })
-      .on('end', async () => {
-        const formattedExpenses = expenses.map(formatExpensesFromCSV);
-        const result = await ExpensesModel.bulkInsert(formattedExpenses);
-        res.status(StatusCodes.OK).send(result);
-      });
+    const rows = await readCsvRows(file.path).catch((error) => {
+      console.log(`[${importExpenses.name}] could not parse CSV`, error);
+      throw invalidCsvError('the file could not be parsed');
+    });
 
-    return true;
+    const expenses: CreateExpense[] = rows.map((row, index) => {
+      try {
+        return formatExpensesFromCSV(row);
+      } catch (error) {
+        console.log(`[${importExpenses.name}] invalid row`, row, error);
+        // +2: rows are 0-based and line 1 holds the headers
+        throw invalidCsvError(`line ${index + 2} has an invalid or missing value`);
+      }
+    });
+
+    const result = await ExpensesModel.bulkInsert(expenses);
+
+    return res.status(StatusCodes.OK).send(result);
   } catch (error) {
-    next(new APIError({ method: importExpenses.name }));
+    next(toAPIError(error, importExpenses.name));
     return true;
+  } finally {
+    if (file) {
+      await unlink(file.path).catch(() => undefined);
+    }
   }
 }

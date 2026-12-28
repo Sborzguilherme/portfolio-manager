@@ -1,8 +1,11 @@
 import { z } from 'zod';
 
+// MongoDB ObjectId: 24 hex characters
+const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/);
+
 export const getExpenseByIdSchema = z.object({
   params: z.object({
-    _id: z.string(),
+    _id: objectIdSchema,
   }),
 });
 
@@ -37,14 +40,14 @@ export const updateExpenseBodySchema = z
 
 export const updateExpenseSchema = z.object({
   params: z.object({
-    _id: z.string(),
+    _id: objectIdSchema,
   }),
   body: updateExpenseBodySchema,
 });
 
 export const deleteExpenseSchema = z.object({
   params: z.object({
-    _id: z.string(),
+    _id: objectIdSchema,
   }),
 });
 

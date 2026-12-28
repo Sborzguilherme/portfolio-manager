@@ -1,5 +1,7 @@
 import fs from 'fs';
 import multer from 'multer';
+import { APIError } from '../APIError';
+import { HTTP_ERRORS } from '../constants';
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
@@ -15,12 +17,17 @@ const storage = multer.diskStorage({
 });
 
 const csvFilter = (_req, file, cb) => {
-  if (file == undefined) {
-    return cb('Please upload a file to proceed.', false);
-  }
+  // Some browsers (e.g. on Windows) send CSV files as application/vnd.ms-excel, so accept the extension too
+  const isCsv = file.mimetype.includes('csv') || file.originalname.toLowerCase().endsWith('.csv');
 
-  if (!file.mimetype.includes('csv')) {
-    cb('Please upload only csv file as only CSV is supported for now.', false);
+  if (!isCsv) {
+    return cb(
+      new APIError({
+        method: 'uploadCsv',
+        status: HTTP_ERRORS.VALIDATION_ERROR.status,
+        message: 'Invalid CSV file: only .csv files are supported',
+      }),
+    );
   }
 
   return cb(null, true);

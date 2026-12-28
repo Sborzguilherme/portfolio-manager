@@ -18,3 +18,16 @@ export class APIError extends Error {
     this.method = method;
   }
 }
+
+/**
+ * Pass APIErrors (e.g. 404s thrown on purpose) through unchanged; log anything else
+ * and turn it into a generic 500 so internal details don't leak to the client.
+ */
+export function toAPIError(error: unknown, method: string): APIError {
+  if (error instanceof APIError) {
+    return error;
+  }
+
+  console.log(`[${method} unexpected error]`, error);
+  return new APIError({ method });
+}
