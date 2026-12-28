@@ -1,3 +1,4 @@
+import moment from 'moment';
 import { ObjectId } from 'mongodb';
 import { getDbClient } from '../../db';
 import {
@@ -250,10 +251,22 @@ export async function categories(): Promise<string[]> {
   return names.filter(Boolean).sort((a, b) => a.localeCompare(b));
 }
 
-type DuplicateCandidate = Pick<Expense, 'date' | 'description' | 'value' | 'type'>;
+type DuplicateCandidate = Pick<Expense, 'date' | 'description' | 'value' | 'type'> & {
+  installments?: Expense['installments'];
+};
 
-/** Rows count as the same expense when date, description, value and type all match. */
-function duplicateKey({ date, description, value, type }: DuplicateCandidate) {
+/**
+ * Rows count as the same expense when date, description, value and type all match.
+ * Installments match on description, installment number and month instead: an installment
+ * saved ahead of time (see withRemainingInstallments) can differ from the one on next
+ * month's statement by its day or by a cent of rounding.
+ */
+function duplicateKey({ date, description, value, type, installments }: DuplicateCandidate) {
+  if (installments) {
+    const { current, total } = installments;
+    const month = moment(date).format('YYYY-MM');
+    return ['installment', month, description, `${current}/${total}`, type ?? 'expense'].join('|');
+  }
   return [date.toISOString(), description, Math.round(value * 100), type ?? 'expense'].join('|');
 }
 
@@ -266,13 +279,21 @@ function duplicateKey({ date, description, value, type }: DuplicateCandidate) {
 export async function findDuplicates(rows: DuplicateCandidate[]): Promise<boolean[]> {
   if (rows.length === 0) return [];
 
-  const dates = [...new Set(rows.map((row) => row.date.getTime()))].map((time) => new Date(time));
+  // Whole months, so installments saved on another day of the month are found too
+  const times = rows.map((row) => row.date.getTime());
   const existing = (await ExpenseColletction.find(
     {
-      date: { $in: dates },
+      date: {
+        $gte: moment(Math.min(...times))
+          .startOf('month')
+          .toDate(),
+        $lte: moment(Math.max(...times))
+          .endOf('month')
+          .toDate(),
+      },
       description: { $in: [...new Set(rows.map((row) => row.description))] },
     },
-    { projection: { date: 1, description: 1, value: 1, type: 1 } },
+    { projection: { date: 1, description: 1, value: 1, type: 1, installments: 1 } },
   ).toArray()) as unknown as DuplicateCandidate[];
 
   const remaining = new Map<string, number>();

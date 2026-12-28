@@ -87,6 +87,8 @@ export type ImportExpensesResult = {
   inserted: number
   /** Rows that already existed (same date, description, value and type) */
   skipped: number
+  /** Later installments of imported purchases, saved ahead in the following months */
+  upcomingInstallments: number
 }
 
 /** Mirrors the backend's ExpenseSummary (GET /expense/summary?year=YYYY) */
@@ -156,4 +158,6 @@ export type StatementImportRow = Pick<
 export type StatementImportResult = {
   total: number
   inserted: number
+  /** Later installments of imported purchases, saved ahead in the following months */
+  upcomingInstallments: number
 }

@@ -20,6 +20,7 @@ import {
   createExpenseFromDto,
   fromExpenseToDto,
   getExpenseQueryFromDto,
+  upcomingInstallments,
   updateExpenseFromDto,
 } from './dto';
 
@@ -138,6 +139,23 @@ export async function deleteExpense(req: Request, res: Response, next: NextFunct
   }
 }
 
+/**
+ * Save the later installments of the imported rows in the months after them, skipping the
+ * ones already saved (by an earlier import, or rows of this batch, which are saved first).
+ * Returns how many were saved.
+ */
+async function saveUpcomingInstallments(imported: CreateExpense[]): Promise<number> {
+  const upcoming = upcomingInstallments(imported);
+  if (upcoming.length === 0) return 0;
+
+  const duplicates = await ExpensesModel.findDuplicates(upcoming);
+  const newOnes = upcoming.filter((_expense, index) => !duplicates[index]);
+  if (newOnes.length === 0) return 0;
+
+  const { _ids } = await ExpensesModel.bulkInsert(newOnes);
+  return _ids.length;
+}
+
 function invalidCsvError(reason: string) {
   return new APIError({
     method: importExpenses.name,
@@ -180,12 +198,14 @@ export async function importExpenses(req: Request, res: Response, next: NextFunc
     const { _ids } = newExpenses.length
       ? await ExpensesModel.bulkInsert(newExpenses)
       : { _ids: [] as string[] };
+    const upcomingInstallments = await saveUpcomingInstallments(expenses);
 
     return res.status(StatusCodes.OK).send({
       _ids,
       total: expenses.length,
       inserted: _ids.length,
       skipped: expenses.length - _ids.length,
+      upcomingInstallments,
     });
   } catch (error) {
     next(toAPIError(error, importExpenses.name));
@@ -262,7 +282,10 @@ export async function previewStatementImport(req: Request, res: Response, next: 
   }
 }
 
-/** Save the statement rows the user reviewed. Rows are saved as sent: duplicates were already unchecked in the preview. */
+/**
+ * Save the statement rows the user reviewed. Rows are saved as sent: duplicates were already
+ * unchecked in the preview. Installments also get their later installments saved ahead.
+ */
 export async function confirmStatementImport(req: Request, res: Response, next: NextFunction) {
   try {
     const { rows } = req.body as ConfirmStatementImportDto;
@@ -280,8 +303,11 @@ export async function confirmStatementImport(req: Request, res: Response, next: 
     const { _ids } = expenses.length
       ? await ExpensesModel.bulkInsert(expenses)
       : { _ids: [] as string[] };
+    const upcomingInstallments = await saveUpcomingInstallments(expenses);
 
-    return res.status(StatusCodes.CREATED).send({ total: rows.length, inserted: _ids.length });
+    return res
+      .status(StatusCodes.CREATED)
+      .send({ total: rows.length, inserted: _ids.length, upcomingInstallments });
   } catch (error) {
     next(toAPIError(error, confirmStatementImport.name));
     return true;

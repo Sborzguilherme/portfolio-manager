@@ -60,13 +60,15 @@ function onFileListChange(files: UploadFileInfo[]) {
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+const upcomingNote = (count: number) =>
+  count ? ` ${plural(count, 'future installment')} added to the following months.` : ''
 
 async function onImportCsv(csv: File) {
   const result = await importCsv.mutateAsync(csv)
   outcome.value = {
     type: 'success',
     title: 'Import finished',
-    text: `${plural(result.inserted, 'new expense')} imported, ${plural(result.skipped, 'duplicate')} skipped (${plural(result.total, 'row')} in the file).`,
+    text: `${plural(result.inserted, 'new expense')} imported, ${plural(result.skipped, 'duplicate')} skipped (${plural(result.total, 'row')} in the file).${upcomingNote(result.upcomingInstallments)}`,
   }
 }
 
@@ -120,7 +122,7 @@ async function onConfirm() {
     outcome.value = {
       type: 'success',
       title: 'Import finished',
-      text: `${plural(result.inserted, 'row')} imported from ${preview.value?.label ?? 'the statement'}.`,
+      text: `${plural(result.inserted, 'row')} imported from ${preview.value?.label ?? 'the statement'}.${upcomingNote(result.upcomingInstallments)}`,
     }
   } catch (e) {
     outcome.value = { type: 'error', title: 'Import failed', text: errorMessage(e) }

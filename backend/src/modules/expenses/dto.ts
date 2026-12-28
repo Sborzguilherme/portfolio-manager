@@ -36,24 +36,70 @@ export function createExpenseFromDto(dto: CreateExpenseDto): CreateExpense[] {
     ];
   }
 
-  const expenses: CreateExpense[] = [];
-  const firstDate = fromStringToDate(expenseDto.date, DATE_FORMAT.STRING_INPUT_FORMAT);
+  return withRemainingInstallments({
+    ...expenseDto,
+    date: fromStringToDate(expenseDto.date, DATE_FORMAT.STRING_INPUT_FORMAT),
+    installments: { current: 1, total: expenseDto.installments },
+  });
+}
 
-  for (let i = 1; i <= expenseDto.installments; i++) {
+/**
+ * The expense followed by its remaining installments, one per month: installment 3/10 gives
+ * 3/10 plus 4/10 ... 10/10. Each later one has the same value, category and description.
+ * Dates are counted from this one, so e.g. Jan 31 gives Feb 28, Mar 31, Apr 30.
+ */
+export function withRemainingInstallments(expense: CreateExpense): CreateExpense[] {
+  const expenses = [expense];
+  // Leave out the _id that insertMany adds to an expense once it is saved
+  const { category, description, value, type, installments } = expense;
+  if (!installments) return expenses;
+
+  for (let current = installments.current + 1; current <= installments.total; current++) {
     expenses.push({
-      ...expenseDto,
-      // One month apart, always counted from the first date so e.g. Jan 31 gives Feb 29, Mar 31, Apr 30
-      date: moment(firstDate)
-        .add(i - 1, 'month')
+      category,
+      description,
+      value,
+      type,
+      date: moment(expense.date)
+        .add(current - installments.current, 'month')
         .toDate(),
-      installments: {
-        current: i,
-        total: expenseDto.installments,
-      },
+      installments: { current, total: installments.total },
     });
   }
 
   return expenses;
+}
+
+/**
+ * The later installments of the imported ones, to save ahead in the months after.
+ * A batch can hold several installments of one purchase (e.g. a CSV with 2/3 and 3/3):
+ * only the latest one is continued. Purchases are told apart by description, installment
+ * count, type and the month of their first installment.
+ */
+export function upcomingInstallments(expenses: CreateExpense[]): CreateExpense[] {
+  const latestByPurchase = new Map<string, number>();
+  const purchaseKey = (expense: CreateExpense) => {
+    const { current, total } = expense.installments!;
+    const firstMonth = moment(expense.date)
+      .subtract(current - 1, 'month')
+      .format('YYYY-MM');
+    return [expense.description, total, expense.type, firstMonth].join('|');
+  };
+
+  const withInstallments = expenses.filter((expense) => expense.installments);
+  for (const expense of withInstallments) {
+    const key = purchaseKey(expense);
+    latestByPurchase.set(
+      key,
+      Math.max(latestByPurchase.get(key) ?? 0, expense.installments!.current),
+    );
+  }
+
+  return withInstallments
+    .filter(
+      (expense) => expense.installments!.current === latestByPurchase.get(purchaseKey(expense)),
+    )
+    .flatMap((expense) => withRemainingInstallments(expense).slice(1));
 }
 
 export function updateExpenseFromDto(expenseDto: UpdateExpenseDto): UpdateExpense {
