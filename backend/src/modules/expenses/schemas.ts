@@ -15,7 +15,7 @@ export const createExpenseBodySchema = z
     category: z.string(),
     description: z.string(),
     value: z.number(),
-    installments: z.number().optional().nullable(),
+    installments: z.number().int().positive().optional().nullable(),
   })
   .strict();
 

@@ -1,3 +1,4 @@
+import moment from 'moment';
 import {
   CreateExpense,
   CreateExpenseDto,
@@ -34,11 +35,15 @@ export function createExpenseFromDto(expenseDto: CreateExpenseDto): CreateExpens
   }
 
   const expenses: CreateExpense[] = [];
+  const firstDate = fromStringToDate(expenseDto.date, DATE_FORMAT.STRING_INPUT_FORMAT);
 
   for (let i = 1; i <= expenseDto.installments; i++) {
     expenses.push({
       ...expenseDto,
-      date: fromStringToDate(expenseDto.date, DATE_FORMAT.STRING_INPUT_FORMAT),
+      // One month apart, always counted from the first date so e.g. Jan 31 gives Feb 29, Mar 31, Apr 30
+      date: moment(firstDate)
+        .add(i - 1, 'month')
+        .toDate(),
       installments: {
         current: i,
         total: expenseDto.installments,
