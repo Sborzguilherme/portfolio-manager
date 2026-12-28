@@ -1,6 +1,13 @@
 import { ObjectId } from 'mongodb';
 import { getDbClient } from '../../db';
-import { UpdateExpense, Expense, GetAllExpenses, GetExpensesQuery } from './types';
+import {
+  UpdateExpense,
+  Expense,
+  GetAllExpenses,
+  GetExpensesQuery,
+  CategoryTotal,
+  ExpenseSummary,
+} from './types';
 
 const COLLECTION_NAME = 'expenses';
 const ExpenseColletction = getDbClient().collection(COLLECTION_NAME);
@@ -155,4 +162,82 @@ export async function bulkInsert(expenses): Promise<{ _ids: string[] }> {
     );
     return mapIdsFromBulkInsert(bulkError.result.insertedIds);
   }
+}
+
+type MonthCategoryGroup = {
+  _id: { month: number; category: string };
+  total: number;
+  count: number;
+};
+
+// Sums of decimal values pick up floating point noise (0.1 + 0.2), so round money to cents
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
+const byTotalDesc = (a: CategoryTotal, b: CategoryTotal) =>
+  b.total - a.total || a.category.localeCompare(b.category);
+
+/** Totals per month and per category for one calendar year. */
+export async function summary(year: number): Promise<ExpenseSummary> {
+  // Dates are stored at midnight UTC (see fromStringToDate), and $month also uses UTC
+  const groups = (await ExpenseColletction.aggregate([
+    {
+      $match: {
+        date: { $gte: new Date(Date.UTC(year, 0, 1)), $lt: new Date(Date.UTC(year + 1, 0, 1)) },
+      },
+    },
+    {
+      $group: {
+        _id: { month: { $month: '$date' }, category: '$category' },
+        total: { $sum: '$value' },
+        count: { $sum: 1 },
+      },
+    },
+  ]).toArray()) as MonthCategoryGroup[];
+
+  const months = Array.from({ length: 12 }, (_, i) => ({
+    month: i + 1,
+    total: 0,
+    count: 0,
+    categories: [] as CategoryTotal[],
+  }));
+  const yearByCategory = new Map<string, CategoryTotal>();
+
+  for (const { _id, total, count } of groups) {
+    const month = months[_id.month - 1];
+    month.total += total;
+    month.count += count;
+    month.categories.push({ category: _id.category, total: roundMoney(total), count });
+
+    const yearCategory = yearByCategory.get(_id.category) ?? {
+      category: _id.category,
+      total: 0,
+      count: 0,
+    };
+    yearCategory.total += total;
+    yearCategory.count += count;
+    yearByCategory.set(_id.category, yearCategory);
+  }
+
+  for (const month of months) {
+    month.total = roundMoney(month.total);
+    month.categories.sort(byTotalDesc);
+  }
+
+  const categories = [...yearByCategory.values()]
+    .map((c) => ({ ...c, total: roundMoney(c.total) }))
+    .sort(byTotalDesc);
+
+  return {
+    year,
+    total: roundMoney(categories.reduce((sum, c) => sum + c.total, 0)),
+    count: categories.reduce((sum, c) => sum + c.count, 0),
+    months,
+    categories,
+  };
+}
+
+/** All distinct category names, sorted alphabetically. */
+export async function categories(): Promise<string[]> {
+  const names = (await ExpenseColletction.distinct('category')) as string[];
+  return names.filter(Boolean).sort((a, b) => a.localeCompare(b));
 }

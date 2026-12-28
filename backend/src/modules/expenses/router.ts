@@ -7,9 +7,18 @@ import {
   deleteExpenseSchema,
   updateExpenseSchema,
   getExpensesSchema,
+  getExpenseSummarySchema,
 } from './schemas';
 
 const router = Router();
+
+// Fixed paths must come before '/expense/:_id', or 'summary' would be read as an id
+router.get(
+  '/expense/summary',
+  validate(getExpenseSummarySchema),
+  expenseController.getExpenseSummary,
+);
+router.get('/expense/categories', expenseController.getExpenseCategories);
 
 router.get(
   '/expense/:_id',

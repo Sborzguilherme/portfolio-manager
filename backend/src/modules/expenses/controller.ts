@@ -2,7 +2,13 @@ import { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { unlink } from 'fs/promises';
 import * as ExpensesModel from './model';
-import { CreateExpense, CreateExpenseDto, GetExpensesQueryDto, UpdateExpenseDto } from './types';
+import {
+  CreateExpense,
+  CreateExpenseDto,
+  GetExpenseSummaryQueryDto,
+  GetExpensesQueryDto,
+  UpdateExpenseDto,
+} from './types';
 import { formatExpensesFromCSV, readCsvRows } from './csv';
 import { APIError, toAPIError } from '../../APIError';
 import { HTTP_ERRORS } from '../../constants';
@@ -42,6 +48,29 @@ export async function getExpenses(req: Request, res: Response, next: NextFunctio
     return res.status(StatusCodes.OK).send({ expenses: formattedExpenses, total: result.total });
   } catch (error) {
     next(toAPIError(error, getExpenses.name));
+    return true;
+  }
+}
+
+export async function getExpenseSummary(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { year } = req.query as GetExpenseSummaryQueryDto;
+    const result = await ExpensesModel.summary(Number(year));
+
+    return res.status(StatusCodes.OK).send(result);
+  } catch (error) {
+    next(toAPIError(error, getExpenseSummary.name));
+    return true;
+  }
+}
+
+export async function getExpenseCategories(_req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await ExpensesModel.categories();
+
+    return res.status(StatusCodes.OK).send({ categories: result });
+  } catch (error) {
+    next(toAPIError(error, getExpenseCategories.name));
     return true;
   }
 }

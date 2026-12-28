@@ -64,3 +64,13 @@ export const getExpensesQuery = z
 export const getExpensesSchema = z.object({
   query: getExpensesQuery,
 });
+
+export const getExpenseSummaryQuery = z
+  .object({
+    year: z.string().regex(/^\d{4}$/),
+  })
+  .strict();
+
+export const getExpenseSummarySchema = z.object({
+  query: getExpenseSummaryQuery,
+});
