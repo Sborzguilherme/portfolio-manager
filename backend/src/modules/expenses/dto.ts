@@ -13,17 +13,19 @@ import { fromDateToString, fromStringToDate } from '../../utils';
 import { DATE_FORMAT } from '../../constants';
 
 export function getExpenseQueryFromDto(expenseQueryDto: GetExpensesQueryDto): GetExpensesQuery {
-  const { startDate, endDate, category, pageNumber, pageSize } = expenseQueryDto;
+  const { startDate, endDate, category, type, pageNumber, pageSize } = expenseQueryDto;
   return {
     startDate: startDate ? fromStringToDate(startDate, DATE_FORMAT.STRING_INPUT_FORMAT) : undefined,
     endDate: endDate ? fromStringToDate(endDate, DATE_FORMAT.STRING_INPUT_FORMAT) : undefined,
     category: category ? category : undefined,
+    type,
     pageNumber: parseInt(pageNumber),
     pageSize: parseInt(pageSize),
   };
 }
 
-export function createExpenseFromDto(expenseDto: CreateExpenseDto): CreateExpense[] {
+export function createExpenseFromDto(dto: CreateExpenseDto): CreateExpense[] {
+  const expenseDto = { ...dto, type: dto.type ?? 'expense' };
   if (!expenseDto.installments || expenseDto.installments < 2) {
     return [
       {
@@ -77,5 +79,7 @@ export function fromExpenseToDto(expense: Expense): ExpenseDto {
   return {
     ...expense,
     date: fromDateToString(expense.date),
+    // Rows saved before the type field existed are expenses
+    type: expense.type ?? 'expense',
   };
 }

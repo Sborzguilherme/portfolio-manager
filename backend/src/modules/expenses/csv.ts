@@ -57,6 +57,7 @@ export function formatExpensesFromCSV(item: ExpenseCSVDto): CreateExpense {
     description,
     value,
     installments,
+    type: 'expense',
   };
 }
 

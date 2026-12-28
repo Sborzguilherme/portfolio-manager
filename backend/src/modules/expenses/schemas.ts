@@ -3,6 +3,8 @@ import { z } from 'zod';
 // MongoDB ObjectId: 24 hex characters
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/);
 
+export const expenseTypeSchema = z.enum(['expense', 'income']);
+
 export const getExpenseByIdSchema = z.object({
   params: z.object({
     _id: objectIdSchema,
@@ -16,6 +18,8 @@ export const createExpenseBodySchema = z
     description: z.string(),
     value: z.number(),
     installments: z.number().int().positive().optional().nullable(),
+    /** Defaults to 'expense' */
+    type: expenseTypeSchema.optional(),
   })
   .strict();
 
@@ -35,6 +39,7 @@ export const updateExpenseBodySchema = z
         total: z.number(),
       })
       .optional(),
+    type: expenseTypeSchema.optional(),
   })
   .strict();
 
@@ -56,6 +61,7 @@ export const getExpensesQuery = z
     category: z.string().optional(),
     startDate: z.string().date().optional(),
     endDate: z.string().date().optional(),
+    type: expenseTypeSchema.optional(),
     pageSize: z.string(),
     pageNumber: z.string(),
   })
@@ -73,4 +79,31 @@ export const getExpenseSummaryQuery = z
 
 export const getExpenseSummarySchema = z.object({
   query: getExpenseSummaryQuery,
+});
+
+const installmentsSchema = z.object({
+  current: z.number().int().positive(),
+  total: z.number().int().positive(),
+});
+
+/** One reviewed row from a statement preview, as the user confirmed it */
+export const statementRowSchema = z
+  .object({
+    date: z.string().date(),
+    description: z.string().min(1),
+    category: z.string().trim().min(1),
+    value: z.number().positive(),
+    type: expenseTypeSchema,
+    installments: installmentsSchema.nullable(),
+  })
+  .strict();
+
+export const confirmStatementImportBodySchema = z
+  .object({
+    rows: z.array(statementRowSchema).max(5000),
+  })
+  .strict();
+
+export const confirmStatementImportSchema = z.object({
+  body: confirmStatementImportBodySchema,
 });

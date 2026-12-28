@@ -6,6 +6,7 @@ import {
   NIcon,
   NPopconfirm,
   NTag,
+  NText,
   type DataTableColumns,
   type PaginationProps,
 } from 'naive-ui'
@@ -55,7 +56,11 @@ const columns: DataTableColumns<Expense> = [
     key: 'value',
     width: 140,
     align: 'right',
-    render: (row) => formatCurrency(row.value),
+    // Income is shown in green with a plus sign, so it stands apart from spending
+    render: (row) =>
+      row.type === 'income'
+        ? h(NText, { type: 'success' }, { default: () => `+ ${formatCurrency(row.value)}` })
+        : formatCurrency(row.value),
   },
   {
     title: '',

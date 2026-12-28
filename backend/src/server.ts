@@ -12,7 +12,8 @@ const serverName = 'porfolio-manager';
 async function main() {
   await connectMongoDB();
 
-  app.use(express.json());
+  // Confirming a reviewed statement sends all its rows at once
+  app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use(
     cors({

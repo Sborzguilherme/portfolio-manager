@@ -1,7 +1,12 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { expensesApi } from './api'
-import type { CreateExpenseInput, ExpenseListParams, UpdateExpenseInput } from './types'
+import type {
+  CreateExpenseInput,
+  ExpenseListParams,
+  StatementImportRow,
+  UpdateExpenseInput,
+} from './types'
 
 export const expenseKeys = {
   all: ['expenses'] as const,
@@ -72,6 +77,22 @@ export function useImportExpenses() {
 
   return useMutation({
     mutationFn: (file: File) => expensesApi.importCsv(file),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
+  })
+}
+
+/** Parse a PDF statement for review; saves nothing, so there's nothing to refresh */
+export function usePreviewStatement() {
+  return useMutation({
+    mutationFn: (file: File) => expensesApi.previewStatement(file),
+  })
+}
+
+export function useConfirmStatement() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (rows: StatementImportRow[]) => expensesApi.confirmStatement(rows),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
   })
 }

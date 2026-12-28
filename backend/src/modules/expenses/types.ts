@@ -4,14 +4,18 @@ import {
   updateExpenseBodySchema,
   getExpensesQuery,
   getExpenseSummaryQuery,
+  confirmStatementImportBodySchema,
 } from './schemas';
 
 export type CreateExpenseDto = z.infer<typeof createExpenseBodySchema>;
 export type UpdateExpenseDto = z.infer<typeof updateExpenseBodySchema>;
 export type GetExpensesQueryDto = z.infer<typeof getExpensesQuery>;
 export type GetExpenseSummaryQueryDto = z.infer<typeof getExpenseSummaryQuery>;
+export type ConfirmStatementImportDto = z.infer<typeof confirmStatementImportBodySchema>;
 
-type Installments = {
+export type ExpenseType = 'expense' | 'income';
+
+export type Installments = {
   current: number;
   total: number;
 };
@@ -23,6 +27,8 @@ export type Expense = {
   value: number;
   date: Date;
   installments: Installments | null;
+  /** Money out ('expense') or in ('income'). Values are always positive. */
+  type: ExpenseType;
 };
 
 export type ExpenseDto = {
@@ -32,6 +38,7 @@ export type ExpenseDto = {
   value: number;
   date: string;
   installments: Installments | null;
+  type: ExpenseType;
 };
 
 export type CreateExpense = Omit<Expense, '_id'>;
@@ -41,6 +48,7 @@ export type UpdateExpense = {
   value?: number;
   date?: Date;
   installments?: Installments | null;
+  type?: ExpenseType;
 };
 export type GetExpensesQuery = {
   startDate?: Date;
@@ -48,6 +56,7 @@ export type GetExpensesQuery = {
   pageSize: number;
   pageNumber: number;
   category?: string;
+  type?: ExpenseType;
 };
 
 export type GetAllExpenses = {

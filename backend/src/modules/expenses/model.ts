@@ -34,6 +34,7 @@ export async function updateOne(_id: Expense['_id'], expense: UpdateExpense): Pr
     date: updatedDocument.date,
     value: updatedDocument.value,
     installments: updatedDocument.installments,
+    type: updatedDocument.type ?? 'expense',
   };
 }
 
@@ -46,6 +47,7 @@ export async function deleteOne(_id: Expense['_id']) {
 
 export async function find({
   category,
+  type,
   startDate,
   endDate,
   pageSize,
@@ -60,6 +62,10 @@ export async function find({
       ...filters,
       category,
     };
+  }
+
+  if (type) {
+    filters = { ...filters, type };
   }
 
   // Build one date filter so startDate and endDate can be combined
@@ -91,6 +97,7 @@ export async function find({
             date: '$date',
             value: '$value',
             installments: '$installments',
+            type: '$type',
           },
         },
         total: {
@@ -176,13 +183,14 @@ const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const byTotalDesc = (a: CategoryTotal, b: CategoryTotal) =>
   b.total - a.total || a.category.localeCompare(b.category);
 
-/** Totals per month and per category for one calendar year. */
+/** Spending totals per month and per category for one calendar year (income is left out). */
 export async function summary(year: number): Promise<ExpenseSummary> {
   // Dates are stored at midnight UTC (see fromStringToDate), and $month also uses UTC
   const groups = (await ExpenseColletction.aggregate([
     {
       $match: {
         date: { $gte: new Date(Date.UTC(year, 0, 1)), $lt: new Date(Date.UTC(year + 1, 0, 1)) },
+        type: { $ne: 'income' },
       },
     },
     {
@@ -240,4 +248,60 @@ export async function summary(year: number): Promise<ExpenseSummary> {
 export async function categories(): Promise<string[]> {
   const names = (await ExpenseColletction.distinct('category')) as string[];
   return names.filter(Boolean).sort((a, b) => a.localeCompare(b));
+}
+
+type DuplicateCandidate = Pick<Expense, 'date' | 'description' | 'value' | 'type'>;
+
+/** Rows count as the same expense when date, description, value and type all match. */
+function duplicateKey({ date, description, value, type }: DuplicateCandidate) {
+  return [date.toISOString(), description, Math.round(value * 100), type ?? 'expense'].join('|');
+}
+
+/**
+ * Which rows already exist in the database, by counting: if a row appears 3 times in the
+ * batch and twice in the database, the first 2 are duplicates and the 3rd is new. This keeps
+ * re-imports from adding anything while still saving real repeats, e.g. two identical rides
+ * on the same day. Returns one flag per row, in order.
+ */
+export async function findDuplicates(rows: DuplicateCandidate[]): Promise<boolean[]> {
+  if (rows.length === 0) return [];
+
+  const dates = [...new Set(rows.map((row) => row.date.getTime()))].map((time) => new Date(time));
+  const existing = (await ExpenseColletction.find(
+    {
+      date: { $in: dates },
+      description: { $in: [...new Set(rows.map((row) => row.description))] },
+    },
+    { projection: { date: 1, description: 1, value: 1, type: 1 } },
+  ).toArray()) as unknown as DuplicateCandidate[];
+
+  const remaining = new Map<string, number>();
+  for (const expense of existing) {
+    const key = duplicateKey(expense);
+    remaining.set(key, (remaining.get(key) ?? 0) + 1);
+  }
+
+  return rows.map((row) => {
+    const key = duplicateKey(row);
+    const count = remaining.get(key) ?? 0;
+    if (count === 0) return false;
+    remaining.set(key, count - 1);
+    return true;
+  });
+}
+
+/** For each description, the category of its most recent expense: to pre-fill imports. */
+export async function latestCategoryByDescription(
+  descriptions: string[],
+): Promise<Map<string, string>> {
+  const unique = [...new Set(descriptions)];
+  if (unique.length === 0) return new Map();
+
+  const groups = (await ExpenseColletction.aggregate([
+    { $match: { description: { $in: unique }, category: { $nin: [null, ''] } } },
+    { $sort: { date: -1 } },
+    { $group: { _id: '$description', category: { $first: '$category' } } },
+  ]).toArray()) as { _id: string; category: string }[];
+
+  return new Map(groups.map((group) => [group._id, group.category]));
 }

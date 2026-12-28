@@ -6,7 +6,7 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import ExpenseFilters from '../components/ExpenseFilters.vue'
 import ExpenseFormDialog from '../components/ExpenseFormDialog.vue'
 import ExpensesTable from '../components/ExpensesTable.vue'
-import ImportCsvModal from '../components/ImportCsvModal.vue'
+import ImportModal from '../components/ImportModal.vue'
 import { defaultFilters, toListParams } from '../filters'
 import { useDeleteExpense, useExpenseList } from '../queries'
 import type { Expense, ExpenseFilterState } from '../types'
@@ -73,7 +73,7 @@ function onSaved(date: string) {
 <template>
   <PageHeader title="Expenses" subtitle="Daily spending by month and category">
     <template #actions>
-      <NButton @click="showImport = true">Import CSV</NButton>
+      <NButton @click="showImport = true">Import</NButton>
       <NButton type="primary" @click="openCreate">
         <template #icon>
           <NIcon><AddOutline /></NIcon>
@@ -83,7 +83,7 @@ function onSaved(date: string) {
     </template>
   </PageHeader>
 
-  <ImportCsvModal v-model:show="showImport" />
+  <ImportModal v-model:show="showImport" />
 
   <NCard :bordered="false">
     <div class="toolbar">

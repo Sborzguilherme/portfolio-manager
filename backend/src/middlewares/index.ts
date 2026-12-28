@@ -1,3 +1,3 @@
 export * from './validationMiddleware';
-export * from './uploadCsvMiddleware';
+export * from './uploadMiddleware';
 export * from './errorHandlerMiddleware';

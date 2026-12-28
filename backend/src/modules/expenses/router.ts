@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as expenseController from './controller';
-import { validate, uploadMiddleware } from '../../middlewares';
+import { validate, uploadMiddleware, pdfUploadMiddleware } from '../../middlewares';
 import {
   getExpenseByIdSchema,
   createExpenseSchema,
@@ -8,6 +8,7 @@ import {
   updateExpenseSchema,
   getExpensesSchema,
   getExpenseSummarySchema,
+  confirmStatementImportSchema,
 } from './schemas';
 
 const router = Router();
@@ -50,6 +51,18 @@ router.post(
   '/expense/import',
   uploadMiddleware.single('csvFile'),
   expenseController.importExpenses,
+);
+
+// PDF statements: preview (parse, save nothing), then confirm the reviewed rows
+router.post(
+  '/expense/import/statement/preview',
+  pdfUploadMiddleware.single('statement'),
+  expenseController.previewStatementImport,
+);
+router.post(
+  '/expense/import/statement',
+  validate(confirmStatementImportSchema),
+  expenseController.confirmStatementImport,
 );
 
 export default router;

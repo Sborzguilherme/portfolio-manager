@@ -8,6 +8,9 @@ import type {
   ExpenseSummary,
   ExpenseListParams,
   ImportExpensesResult,
+  StatementImportResult,
+  StatementImportRow,
+  StatementPreview,
   UpdateExpenseInput,
 } from './types'
 
@@ -23,4 +26,11 @@ export const expensesApi = {
     form.append('csvFile', file)
     return api.post<ImportExpensesResult>('/expense/import', form)
   },
+  previewStatement: (file: File) => {
+    const form = new FormData()
+    form.append('statement', file)
+    return api.post<StatementPreview>('/expense/import/statement/preview', form)
+  },
+  confirmStatement: (rows: StatementImportRow[]) =>
+    api.post<StatementImportResult>('/expense/import/statement', { rows }),
 }

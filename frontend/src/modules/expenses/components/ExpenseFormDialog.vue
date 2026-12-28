@@ -158,24 +158,12 @@ async function save() {
     } else {
       // A single expense is sent without `installments`
       const installments = m.installments > 1 ? m.installments : undefined
-      const result = await createExpense.mutateAsync({ ...fields, installments })
-      const created = result._id._ids.length
-      const expected = installments ?? 1
-
-      if (created === 0) {
-        // The backend skips exact duplicates (same date, description and value)
-        message.warning('An identical expense already exists, nothing was added')
-        return
-      }
-      if (created < expected) {
-        message.warning(`Added ${created} of ${expected} installments; the rest already existed`)
-      } else {
-        message.success(
-          expected > 1
-            ? `Added ${expected} installments of "${fields.description}"`
-            : `Added "${fields.description}"`,
-        )
-      }
+      await createExpense.mutateAsync({ ...fields, installments })
+      message.success(
+        installments
+          ? `Added ${installments} installments of "${fields.description}"`
+          : `Added "${fields.description}"`,
+      )
     }
 
     emit('saved', fields.date)

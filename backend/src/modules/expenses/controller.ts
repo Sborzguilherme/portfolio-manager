@@ -3,6 +3,7 @@ import { StatusCodes } from 'http-status-codes';
 import { unlink } from 'fs/promises';
 import * as ExpensesModel from './model';
 import {
+  ConfirmStatementImportDto,
   CreateExpense,
   CreateExpenseDto,
   GetExpenseSummaryQueryDto,
@@ -10,8 +11,10 @@ import {
   UpdateExpenseDto,
 } from './types';
 import { formatExpensesFromCSV, readCsvRows } from './csv';
+import { parseStatementPdf, UnsupportedStatementError } from './statements';
 import { APIError, toAPIError } from '../../APIError';
-import { HTTP_ERRORS } from '../../constants';
+import { DATE_FORMAT, HTTP_ERRORS } from '../../constants';
+import { fromStringToDate } from '../../utils';
 import {
   createExpenseFromDto,
   fromExpenseToDto,
@@ -156,9 +159,13 @@ export async function importExpenses(req: Request, res: Response, next: NextFunc
       }
     });
 
-    const { _ids } = await ExpensesModel.bulkInsert(expenses);
+    // Rows already saved (same date, description, value and type) are skipped
+    const duplicates = await ExpensesModel.findDuplicates(expenses);
+    const newExpenses = expenses.filter((_expense, index) => !duplicates[index]);
+    const { _ids } = newExpenses.length
+      ? await ExpensesModel.bulkInsert(newExpenses)
+      : { _ids: [] as string[] };
 
-    // Rows that hit the unique index (same date, description and value) are skipped
     return res.status(StatusCodes.OK).send({
       _ids,
       total: expenses.length,
@@ -172,5 +179,83 @@ export async function importExpenses(req: Request, res: Response, next: NextFunc
     if (file) {
       await unlink(file.path).catch(() => undefined);
     }
+  }
+}
+
+function invalidStatementError(reason: string) {
+  return new APIError({
+    method: previewStatementImport.name,
+    status: HTTP_ERRORS.VALIDATION_ERROR.status,
+    message: `Invalid statement: ${reason}`,
+  });
+}
+
+/**
+ * Parse an uploaded PDF statement and return its rows for review. Nothing is saved:
+ * the user checks the rows, sets categories, and sends them to confirmStatementImport.
+ */
+export async function previewStatementImport(req: Request, res: Response, next: NextFunction) {
+  try {
+    const file = req.file;
+    if (!file) {
+      throw invalidStatementError('no file uploaded (expected form field "statement")');
+    }
+
+    const statement = await parseStatementPdf(new Uint8Array(file.buffer)).catch((error) => {
+      if (error instanceof UnsupportedStatementError) throw invalidStatementError(error.message);
+      console.log(`[${previewStatementImport.name}] could not parse PDF`, error);
+      throw invalidStatementError('the PDF could not be read');
+    });
+
+    const [duplicates, pastCategories] = await Promise.all([
+      ExpensesModel.findDuplicates(
+        statement.rows.map((row) => ({
+          ...row,
+          date: fromStringToDate(row.date, DATE_FORMAT.STRING_INPUT_FORMAT),
+        })),
+      ),
+      ExpensesModel.latestCategoryByDescription(statement.rows.map((row) => row.description)),
+    ]);
+
+    const rows = statement.rows.map((row, index) => ({
+      ...row,
+      // The category used last time for this description wins over the bank's generic one
+      category: pastCategories.get(row.description) ?? row.category,
+      duplicate: duplicates[index],
+      // Pre-checked unless it's already saved or flagged (self-transfer, card bill payment)
+      include: !duplicates[index] && !row.flag,
+    }));
+
+    return res.status(StatusCodes.OK).send({
+      source: statement.source,
+      label: statement.label,
+      warnings: statement.warnings,
+      rows,
+    });
+  } catch (error) {
+    next(toAPIError(error, previewStatementImport.name));
+    return true;
+  }
+}
+
+/** Save the statement rows the user reviewed. Rows are saved as sent: duplicates were already unchecked in the preview. */
+export async function confirmStatementImport(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { rows } = req.body as ConfirmStatementImportDto;
+
+    const expenses: CreateExpense[] = rows.map((row) => ({
+      ...row,
+      category: row.category.trim(),
+      date: fromStringToDate(row.date, DATE_FORMAT.STRING_INPUT_FORMAT),
+    }));
+
+    const { _ids } = expenses.length
+      ? await ExpensesModel.bulkInsert(expenses)
+      : { _ids: [] as string[] };
+
+    return res.status(StatusCodes.CREATED).send({ total: rows.length, inserted: _ids.length });
+  } catch (error) {
+    next(toAPIError(error, confirmStatementImport.name));
+    return true;
   }
 }

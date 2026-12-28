@@ -4,6 +4,9 @@ export type Installments = {
   total: number
 }
 
+/** Money out ('expense') or in ('income'). Values are always positive. */
+export type ExpenseType = 'expense' | 'income'
+
 export type Expense = {
   _id: string
   category: string
@@ -12,6 +15,7 @@ export type Expense = {
   /** Formatted by the backend as DD/MM/YYYY */
   date: string
   installments: Installments | null
+  type: ExpenseType
 }
 
 export type ExpenseList = {
@@ -24,6 +28,7 @@ export type ExpenseListParams = {
   pageNumber: number
   pageSize: number
   category?: string
+  type?: ExpenseType
   /** YYYY-MM-DD, inclusive */
   startDate?: string
   /** YYYY-MM-DD, inclusive */
@@ -45,7 +50,7 @@ export type CreateExpenseInput = {
 export type UpdateExpenseInput = Partial<Omit<CreateExpenseInput, 'installments'>>
 
 export type CreateExpenseResult = {
-  /** Ids of the inserted expenses; duplicates of existing expenses are skipped */
+  /** Ids of the inserted expenses */
   _id: { _ids: string[] }
 }
 
@@ -68,7 +73,7 @@ export type ImportExpensesResult = {
   /** Rows read from the file */
   total: number
   inserted: number
-  /** Rows that already existed (same date, description and value) */
+  /** Rows that already existed (same date, description, value and type) */
   skipped: number
 }
 
@@ -95,4 +100,48 @@ export type ExpenseSummary = {
   /** Always 12 entries */
   months: MonthSummary[]
   categories: CategoryTotal[]
+}
+
+/**
+ * Why a statement row starts unchecked:
+ * - self-transfer: money sent to your own name
+ * - card-payment: paying the credit card bill (its purchases come from the card statement)
+ */
+export type StatementRowFlag = 'self-transfer' | 'card-payment'
+
+/** One row of POST /expense/import/statement/preview */
+export type StatementPreviewRow = {
+  /** YYYY-MM-DD */
+  date: string
+  description: string
+  value: number
+  type: ExpenseType
+  /** Pre-filled from past expenses with the same description, else the bank's; may be '' */
+  category: string
+  installments: Installments | null
+  flag: StatementRowFlag | null
+  /** Already saved by an earlier import */
+  duplicate: boolean
+  /** Whether the row starts checked */
+  include: boolean
+}
+
+export type StatementPreview = {
+  source: 'btg-card' | 'btg-account'
+  /** e.g. "BTG card statement, December 2026" */
+  label: string
+  /** e.g. totals that don't add up */
+  warnings: string[]
+  rows: StatementPreviewRow[]
+}
+
+/** A reviewed row sent to POST /expense/import/statement */
+export type StatementImportRow = Pick<
+  StatementPreviewRow,
+  'date' | 'description' | 'category' | 'value' | 'type' | 'installments'
+>
+
+export type StatementImportResult = {
+  total: number
+  inserted: number
 }
