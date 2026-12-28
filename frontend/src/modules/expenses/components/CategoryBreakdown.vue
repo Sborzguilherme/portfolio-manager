@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatCurrency } from '@/lib/format'
+import { useCategoryColors } from '../queries'
+import CategoryLabel from './CategoryLabel.vue'
 import type { CategoryTotal } from '../types'
 
 const props = defineProps<{
@@ -8,6 +10,8 @@ const props = defineProps<{
   categories: CategoryTotal[]
   total: number
 }>()
+
+const { colorOf } = useCategoryColors()
 
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
 
@@ -17,6 +21,7 @@ const rows = computed(() => {
   return props.categories.map((c) => ({
     ...c,
     width: max > 0 ? `${(c.total / max) * 100}%` : '0%',
+    color: colorOf(c.category),
     share: props.total > 0 ? percent.format(c.total / props.total) : '—',
   }))
 })
@@ -39,10 +44,10 @@ const rows = computed(() => {
         :key="row.category"
         :title="`${row.category}: ${formatCurrency(row.total)}`"
       >
-        <td class="name">{{ row.category }}</td>
+        <td class="name"><CategoryLabel :name="row.category" /></td>
         <td class="bar-cell">
           <div class="track">
-            <div class="bar" :style="{ width: row.width }" />
+            <div class="bar" :style="{ width: row.width, background: row.color }" />
           </div>
         </td>
         <td class="num strong">{{ formatCurrency(row.total) }}</td>

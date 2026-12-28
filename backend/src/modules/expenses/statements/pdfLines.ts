@@ -56,7 +56,12 @@ export function parseMoney(text: string): number | null {
 
 /** Lowercase, no accents, single spaces: for comparing names written slightly differently. */
 export function normalize(text: string): string {
-  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**

@@ -62,6 +62,8 @@ export type CategoryList = {
 export type ConfiguredCategory = {
   _id: string
   name: string
+  /** Hex color, e.g. #257de0 */
+  color: string
   /** How many expenses use it; a category in use can't be deleted */
   expenseCount: number
 }

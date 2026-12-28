@@ -5,13 +5,13 @@ import {
   NDataTable,
   NIcon,
   NPopconfirm,
-  NTag,
   NText,
   type DataTableColumns,
   type PaginationProps,
 } from 'naive-ui'
 import { CreateOutline, TrashOutline } from '@vicons/ionicons5'
 import { formatCurrency } from '@/lib/format'
+import CategoryLabel from './CategoryLabel.vue'
 import type { Expense } from '../types'
 
 const props = defineProps<{
@@ -41,7 +41,7 @@ const columns: DataTableColumns<Expense> = [
     title: 'Category',
     key: 'category',
     width: 180,
-    render: (row) => h(NTag, { size: 'small', bordered: false }, { default: () => row.category }),
+    render: (row) => h(CategoryLabel, { name: row.category }),
   },
   {
     title: 'Installment',

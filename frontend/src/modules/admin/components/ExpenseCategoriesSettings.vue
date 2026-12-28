@@ -4,6 +4,7 @@ import {
   NAlert,
   NButton,
   NCard,
+  NColorPicker,
   NDataTable,
   NIcon,
   NInput,
@@ -19,14 +20,16 @@ import {
   useConfiguredCategories,
   useCreateCategory,
   useDeleteCategory,
-  useRenameCategory,
+  useUpdateCategory,
 } from '@/modules/expenses/queries'
+import CategoryLabel from '@/modules/expenses/components/CategoryLabel.vue'
+import { CATEGORY_PALETTE } from '@/modules/expenses/categoryPalette'
 import type { ConfiguredCategory } from '@/modules/expenses/types'
 
 const message = useMessage()
 const { data: categories, isLoading, isError, error, refetch } = useConfiguredCategories()
 const createCategory = useCreateCategory()
-const renameCategory = useRenameCategory()
+const updateCategory = useUpdateCategory()
 const deleteCategory = useDeleteCategory()
 
 const newName = ref('')
@@ -57,13 +60,26 @@ async function saveEdit(category: ConfiguredCategory) {
     return
   }
   try {
-    const renamed = await renameCategory.mutateAsync({ id: category._id, name })
+    const renamed = await updateCategory.mutateAsync({ id: category._id, name })
     editingId.value = null
     message.success(
       renamed.expenseCount
         ? `Renamed to "${name}" and updated ${renamed.expenseCount} expense${renamed.expenseCount === 1 ? '' : 's'}`
         : `Renamed to "${name}"`,
     )
+  } catch (e) {
+    message.error(errorMessage(e))
+  }
+}
+
+// The picker shows the new color right away; it's saved when the picker closes
+const pickedColors = ref(new Map<string, string>())
+
+async function saveColor(category: ConfiguredCategory, color: string) {
+  pickedColors.value.delete(category._id)
+  if (color.toLowerCase() === category.color.toLowerCase()) return
+  try {
+    await updateCategory.mutateAsync({ id: category._id, color })
   } catch (e) {
     message.error(errorMessage(e))
   }
@@ -106,7 +122,29 @@ const columns: DataTableColumns<ConfiguredCategory> = [
               if (event.key === 'Escape') editingId.value = null
             },
           })
-        : row.name,
+        : h(CategoryLabel, { name: row.name, color: pickedColors.value.get(row._id) }),
+  },
+  {
+    title: 'Color',
+    key: 'color',
+    width: 90,
+    render: (row) =>
+      h(NColorPicker, {
+        value: pickedColors.value.get(row._id) ?? row.color,
+        size: 'small',
+        modes: ['hex'],
+        showAlpha: false,
+        swatches: CATEGORY_PALETTE,
+        // Just the color in the trigger, no hex text
+        renderLabel: () => null,
+        style: { width: '44px' },
+        'onUpdate:value': (value: string) => pickedColors.value.set(row._id, value),
+        // Save when the picker closes: swatch clicks and typed hex don't fire onComplete
+        'onUpdate:show': (open: boolean) => {
+          const picked = pickedColors.value.get(row._id)
+          if (!open && picked) saveColor(row, picked)
+        },
+      }),
   },
   {
     title: 'Expenses',
@@ -126,7 +164,7 @@ const columns: DataTableColumns<ConfiguredCategory> = [
             {
               title: 'Save',
               type: 'primary',
-              loading: renameCategory.isPending.value,
+              loading: updateCategory.isPending.value,
               onClick: () => saveEdit(row),
             },
             CheckmarkOutline,

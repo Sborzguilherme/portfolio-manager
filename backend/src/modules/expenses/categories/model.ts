@@ -10,14 +10,47 @@ const Expenses = getDbClient().collection('expenses');
 // Names are unique ignoring case and accents (see the collection's unique index)
 const DUPLICATE_KEY_ERROR = 11000;
 
+/**
+ * Colors given to new categories, in this order, skipping ones already taken. The first
+ * eight are a categorical palette validated for colorblind separation in this order; the
+ * last four are extra distinct hues. Once all are taken, the least used one is reused.
+ */
+export const CATEGORY_PALETTE = [
+  '#257de0', // blue
+  '#f47230', // orange
+  '#00b894', // aqua
+  '#f2a600', // yellow
+  '#ee7fac', // magenta
+  '#008a17', // green
+  '#6a4ce2', // violet
+  '#ec4647', // red
+  '#0e7c86', // teal
+  '#8c6d4f', // brown
+  '#b05cc8', // purple
+  '#7a8699', // slate
+];
+
 export type ExpenseCategory = {
   _id: string;
   name: string;
+  /** Hex color, e.g. #257de0 */
+  color: string;
   /** How many expenses use this category */
   expenseCount: number;
 };
 
-type CategoryDocument = { _id: ObjectId; name: string };
+type CategoryDocument = { _id: ObjectId; name: string; color?: string };
+
+/** The first palette color no category uses, else the least used one. */
+export function nextColor(usedColors: string[]): string {
+  const usage = new Map(CATEGORY_PALETTE.map((color) => [color, 0]));
+  for (const color of usedColors) {
+    const key = color.toLowerCase();
+    if (usage.has(key)) usage.set(key, (usage.get(key) ?? 0) + 1);
+  }
+  // Map keeps palette order, so ties go to the earliest color
+  return [...usage].reduce((best, entry) => (entry[1] < best[1] ? entry : best))[0];
+}
 
 function conflict(method: string, message: string) {
   return new APIError({ method, status: HTTP_ERRORS.CONFLICT.status, message });
@@ -50,15 +83,25 @@ export async function list(): Promise<ExpenseCategory[]> {
     .map((doc) => ({
       _id: doc._id.toString(),
       name: doc.name,
+      color: doc.color ?? CATEGORY_PALETTE[CATEGORY_PALETTE.length - 1],
       expenseCount: countByName.get(doc.name) ?? 0,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
 }
 
-export async function create(name: string): Promise<ExpenseCategory> {
+/** Create a category; without a color it gets the next free palette color. */
+export async function create(name: string, color?: string): Promise<ExpenseCategory> {
+  if (!color) {
+    const docs = (await Categories.find(
+      {},
+      { projection: { color: 1 } },
+    ).toArray()) as CategoryDocument[];
+    color = nextColor(docs.map((doc) => doc.color ?? ''));
+  }
+
   try {
-    const { insertedId } = await Categories.insertOne({ name });
-    return { _id: insertedId.toString(), name, expenseCount: 0 };
+    const { insertedId } = await Categories.insertOne({ name, color });
+    return { _id: insertedId.toString(), name, color, expenseCount: 0 };
   } catch (error) {
     if (isDuplicateKeyError(error))
       throw conflict(create.name, `Category "${name}" already exists`);
@@ -66,29 +109,40 @@ export async function create(name: string): Promise<ExpenseCategory> {
   }
 }
 
-/** Rename a category and every expense that uses it. Null when the category doesn't exist. */
-export async function rename(_id: string, name: string): Promise<ExpenseCategory | null> {
+/**
+ * Change a category's name and/or color. A new name is applied to every expense using
+ * the category. Null when the category doesn't exist.
+ */
+export async function update(
+  _id: string,
+  changes: { name?: string; color?: string },
+): Promise<ExpenseCategory | null> {
   const current = (await Categories.findOne({ _id: new ObjectId(_id) })) as CategoryDocument | null;
   if (!current) return null;
 
+  const name = changes.name ?? current.name;
+  const color = changes.color ?? current.color ?? CATEGORY_PALETTE[CATEGORY_PALETTE.length - 1];
+
   try {
-    await Categories.updateOne({ _id: current._id }, { $set: { name } });
+    await Categories.updateOne({ _id: current._id }, { $set: { name, color } });
   } catch (error) {
     if (isDuplicateKeyError(error))
-      throw conflict(rename.name, `Category "${name}" already exists`);
+      throw conflict(update.name, `Category "${name}" already exists`);
     throw error;
   }
 
-  const { modifiedCount } =
-    current.name === name
-      ? { modifiedCount: 0 }
-      : await Expenses.updateMany({ category: current.name }, { $set: { category: name } });
+  if (current.name !== name) {
+    const { modifiedCount } = await Expenses.updateMany(
+      { category: current.name },
+      { $set: { category: name } },
+    );
+    console.log(
+      `[categories.update] "${current.name}" -> "${name}", ${modifiedCount} expenses updated`,
+    );
+  }
 
   const expenseCount = await Expenses.countDocuments({ category: name });
-  console.log(
-    `[categories.rename] "${current.name}" -> "${name}", ${modifiedCount} expenses updated`,
-  );
-  return { _id, name, expenseCount };
+  return { _id, name, color, expenseCount };
 }
 
 /** Delete a category that no expense uses. Returns false when the category doesn't exist. */

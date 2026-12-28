@@ -114,6 +114,19 @@ export function useCategoryNames() {
   return { ...query, names }
 }
 
+/** Shown for categories that are no longer configured */
+export const UNKNOWN_CATEGORY_COLOR = '#9aa3af'
+
+/** Color lookup by category name; unknown names get a neutral gray */
+export function useCategoryColors() {
+  const query = useConfiguredCategories()
+  const byName = computed(
+    () => new Map((query.data.value ?? []).map((category) => [category.name, category.color])),
+  )
+  const colorOf = (name: string) => byName.value.get(name) ?? UNKNOWN_CATEGORY_COLOR
+  return { colorOf }
+}
+
 export function useCreateCategory() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -124,11 +137,11 @@ export function useCreateCategory() {
 }
 
 /** Renaming also renames every expense using the category, so refresh everything */
-export function useRenameCategory() {
+export function useUpdateCategory() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) =>
-      expenseCategoriesApi.rename(id, name),
+    mutationFn: ({ id, ...changes }: { id: string; name?: string; color?: string }) =>
+      expenseCategoriesApi.update(id, changes),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
   })
 }

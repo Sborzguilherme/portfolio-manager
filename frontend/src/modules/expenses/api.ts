@@ -41,8 +41,10 @@ export const expensesApi = {
 /** The configured category list, managed in the Admin page */
 export const expenseCategoriesApi = {
   list: () => api.get<ConfiguredCategoryList>('/admin/expense-categories'),
+  /** Without a color, the backend picks the next free palette color */
   create: (name: string) => api.post<ConfiguredCategory>('/admin/expense-categories', { name }),
-  rename: (id: string, name: string) =>
-    api.patch<ConfiguredCategory>(`/admin/expense-categories/${id}`, { name }),
+  /** Renaming also renames every expense using the category */
+  update: (id: string, changes: { name?: string; color?: string }) =>
+    api.patch<ConfiguredCategory>(`/admin/expense-categories/${id}`, changes),
   remove: (id: string) => api.delete(`/admin/expense-categories/${id}`),
 }

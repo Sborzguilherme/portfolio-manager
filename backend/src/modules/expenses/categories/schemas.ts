@@ -2,21 +2,38 @@ import { z } from 'zod';
 
 const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/);
 
-const categoryBodySchema = z
+const nameSchema = z.string().trim().min(1).max(60);
+// "#257de0"
+const colorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+const createCategoryBodySchema = z
   .object({
-    name: z.string().trim().min(1).max(60),
+    name: nameSchema,
+    /** Defaults to the next free palette color */
+    color: colorSchema.optional(),
   })
   .strict();
 
-export type CategoryBodyDto = z.infer<typeof categoryBodySchema>;
+const updateCategoryBodySchema = z
+  .object({
+    name: nameSchema.optional(),
+    color: colorSchema.optional(),
+  })
+  .strict()
+  .refine((body) => body.name !== undefined || body.color !== undefined, {
+    message: 'Send a name and/or a color',
+  });
+
+export type CreateCategoryDto = z.infer<typeof createCategoryBodySchema>;
+export type UpdateCategoryDto = z.infer<typeof updateCategoryBodySchema>;
 
 export const createCategorySchema = z.object({
-  body: categoryBodySchema,
+  body: createCategoryBodySchema,
 });
 
-export const renameCategorySchema = z.object({
+export const updateCategorySchema = z.object({
   params: z.object({ _id: objectIdSchema }),
-  body: categoryBodySchema,
+  body: updateCategoryBodySchema,
 });
 
 export const deleteCategorySchema = z.object({

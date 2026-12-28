@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as categoryController from './controller';
 import { validate } from '../../../middlewares';
-import { createCategorySchema, deleteCategorySchema, renameCategorySchema } from './schemas';
+import { createCategorySchema, deleteCategorySchema, updateCategorySchema } from './schemas';
 
 // Configured expense categories, managed from the Admin page
 const router = Router();
@@ -14,8 +14,8 @@ router.post(
 );
 router.patch(
   '/admin/expense-categories/:_id',
-  validate(renameCategorySchema),
-  categoryController.renameCategory,
+  validate(updateCategorySchema),
+  categoryController.updateCategory,
 );
 router.delete(
   '/admin/expense-categories/:_id',

@@ -4,6 +4,7 @@ import {
   NAlert,
   NButton,
   NDataTable,
+  NInput,
   NTag,
   NText,
   type DataTableColumns,
@@ -56,7 +57,20 @@ const displayDate = (date: string) => date.split('-').reverse().join('/')
 const columns = computed<DataTableColumns<ReviewRow>>(() => [
   { type: 'selection' },
   { title: 'Date', key: 'date', width: 105, render: (row) => displayDate(row.date) },
-  { title: 'Description', key: 'description', ellipsis: { tooltip: true }, minWidth: 180 },
+  {
+    title: 'Description',
+    key: 'description',
+    minWidth: 200,
+    // Editable, e.g. to say what a generic "Mercado Livre" purchase was; only this row changes
+    render: (row) =>
+      h(NInput, {
+        value: row.description,
+        size: 'small',
+        placeholder: 'Description',
+        status: checked.value.has(row.key) && !row.description.trim() ? 'error' : undefined,
+        'onUpdate:value': (value: string) => (row.description = value),
+      }),
+  },
   {
     title: 'Category',
     key: 'category',
