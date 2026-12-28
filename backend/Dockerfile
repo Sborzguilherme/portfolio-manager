@@ -1,14 +1,14 @@
-FROM node:20.11.1-alpine as base
+FROM node:20.11.1-alpine AS base
 
 WORKDIR /home/node/app
 
-COPY package.json ./
+COPY package.json package-lock.json ./
 
-RUN npm i
+RUN npm ci
 
 COPY . .
 
-FROM base as production
+FROM base AS production
 
 ENV NODE_PATH=./build
 

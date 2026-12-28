@@ -1,11 +1,22 @@
 # portfolio-manager
 
-## Commands
+## Running the project
 
-### Starting the services
+Requires [Docker](https://docs.docker.com/get-docker/) with Docker Compose.
 
-`docker compose up portfolio-manager-be portfolio-manager-fe mongodb`
+```sh
+docker compose up
+```
 
+This starts MongoDB, waits until it is healthy, applies the database migrations, and then starts the backend and frontend with hot reload.
+
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| Backend API | http://localhost:8080 (health check: `/health`) |
+| MongoDB | `mongodb://localhost:7017` |
+
+Ports and URLs are set in the root `.env`. To rebuild the images after changing dependencies, run `docker compose up --build`.
 
 ## References:
 
@@ -20,6 +31,6 @@
 - [Eslint](https://gist.github.com/silver-xu/1dcceaa14c4f0253d9637d4811948437)
 - [Upload CSV](https://github.com/thombergs/code-examples/blob/master/nodejs/node-csv-importer)
 
-## Frontend
+### Frontend
 
-- [Vue + Typescript](https://michael-verschoof.medium.com/creating-a-vue-3-and-typescript-project-using-the-vue-cli-d492a88cfe81)
+- See [`frontend/README.md`](frontend/README.md) for the stack and structure

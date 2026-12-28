@@ -1,50 +1,61 @@
-version: "3.7"
-
 services:
-  portfolio-manager-be:
-    container_name: portfolio-manager-be
-    depends_on:
-      - mongodb
+  mongodb:
+    image: mongo:5.0.2
+    restart: unless-stopped
+    ports:
+      - ${MONGODB_EXTERNAL_PORT}:${MONGODB_INTERNAL_PORT}
+    volumes:
+      - db:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
       target: base
+    depends_on:
+      mongodb:
+        condition: service_healthy
     env_file:
-      - path: .env
       - path: ./backend/.env
         required: false
+    environment:
+      DB_HOST: mongodb
+      DB_NAME: ${MONGODB_DATABASE}
+      DB_PORT: ${MONGODB_INTERNAL_PORT}
+      SERVER_PORT: ${PORTFOLIO_MANAGER_BE_INTERNAL_PORT}
+      FRONTEND_URL: ${FRONTEND_URL}
     volumes:
       - ./backend/src:/home/node/app/src
+      - ./backend/migrations:/home/node/app/migrations
       - ./backend/nodemon.json:/home/node/app/nodemon.json
-    expose:
-      - $PORTFOLIO_MANAGER_BE_EXTERNAL_PORT
     ports:
-      - $PORTFOLIO_MANAGER_BE_EXTERNAL_PORT:$PORTFOLIO_MANAGER_BE_INTERNAL_PORT
-    environment:
-      - DB_HOST=mongodb
-      - DB_NAME=$MONGODB_DATABASE
-      - DB_PORT=$MONGODB_INTERNAL_PORT
-      - SERVER_PORT=$PORTFOLIO_MANAGER_BE_INTERNAL_PORT
-    command: npm run dev
-  portfolio-manager-fe:
-    container_name: portfolio-manager-fe
+      - ${PORTFOLIO_MANAGER_BE_EXTERNAL_PORT}:${PORTFOLIO_MANAGER_BE_INTERNAL_PORT}
+    # Apply pending migrations, then start the dev server with hot reload
+    command: sh -c "npm run migrations:up && npm run dev"
+
+  frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: ${VITE_API_URL}
+      VITE_PORT: ${PORTFOLIO_MANAGER_FE_INTERNAL_PORT}
+      VITE_USE_POLLING: 'true'
     volumes:
       - ./frontend:/app
-    expose:
-      - $PORTFOLIO_MANAGER_FE_EXTERNAL_PORT
+      # Keep the container's own node_modules instead of the host's
+      - /app/node_modules
     ports:
-      - $PORTFOLIO_MANAGER_FE_EXTERNAL_PORT:$PORTFOLIO_MANAGER_FE_INTERNAL_PORT
-    command: npm run serve
-  mongodb:
-    image: mongo:5.0.2
-    restart: unless-stopped
-    env_file: .env
-    ports:
-      - $MONGODB_EXTERNAL_PORT:$MONGODB_INTERNAL_PORT
-    volumes:
-      - db:/data/db
+      - ${PORTFOLIO_MANAGER_FE_EXTERNAL_PORT}:${PORTFOLIO_MANAGER_FE_INTERNAL_PORT}
+    command: npm run dev
+
 volumes:
   db:
