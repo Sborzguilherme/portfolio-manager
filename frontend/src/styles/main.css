@@ -1,0 +1,21 @@
+/* Global colors and fonts come from Naive UI's <NGlobalStyle>; this file only holds resets. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 14px;
+}
+
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Menu labels are RouterLinks: inherit the menu's own colors */
+.n-menu a {
+  color: inherit;
+  text-decoration: none;
+}
