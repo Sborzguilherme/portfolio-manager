@@ -9,11 +9,25 @@ const route = useRoute()
 const themeVars = useThemeVars()
 const collapsed = ref(false)
 
-const menuOptions: MenuOption[] = navRoutes.map((r) => ({
-  key: r.name,
-  label: () => h(RouterLink, { to: { name: r.name } }, { default: () => r.meta.title }),
-  icon: () => h(NIcon, null, { default: () => h(r.meta.icon) }),
-}))
+const link = (name: string, title: string) => () =>
+  h(RouterLink, { to: { name } }, { default: () => title })
+
+// Entries with children become an expandable group; its own key can't clash with a route name
+const groupKey = (name: string) => `${name}-group`
+
+const menuOptions: MenuOption[] = navRoutes.map((r) => {
+  const icon = () => h(NIcon, null, { default: () => h(r.meta.icon) })
+  if (!r.meta.children) return { key: r.name, label: link(r.name, r.meta.title), icon }
+
+  return {
+    key: groupKey(r.name),
+    label: r.meta.title,
+    icon,
+    children: r.meta.children.map((c) => ({ key: c.name, label: link(c.name, c.title) })),
+  }
+})
+
+const expandedKeys = ref(navRoutes.filter((r) => r.meta.children).map((r) => groupKey(r.name)))
 
 const activeKey = computed(() => (route.name as string | undefined) ?? null)
 </script>
@@ -34,6 +48,7 @@ const activeKey = computed(() => (route.name as string | undefined) ?? null)
       <NText v-if="!collapsed" strong>Portfolio Manager</NText>
     </div>
     <NMenu
+      v-model:expanded-keys="expandedKeys"
       :value="activeKey"
       :options="menuOptions"
       :collapsed="collapsed"

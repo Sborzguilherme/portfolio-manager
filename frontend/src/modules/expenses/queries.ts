@@ -7,6 +7,7 @@ export const expenseKeys = {
   all: ['expenses'] as const,
   list: (params: ExpenseListParams) => [...expenseKeys.all, 'list', params] as const,
   categories: () => [...expenseKeys.all, 'categories'] as const,
+  summary: (year: number) => [...expenseKeys.all, 'summary', year] as const,
 }
 
 export function useExpenseList(params: MaybeRefOrGetter<ExpenseListParams>) {
@@ -22,6 +23,18 @@ export function useExpenseCategories() {
   return useQuery({
     queryKey: expenseKeys.categories(),
     queryFn: () => expensesApi.categories().then((res) => res.categories),
+  })
+}
+
+export function useExpenseSummary(
+  year: MaybeRefOrGetter<number>,
+  options: { enabled?: MaybeRefOrGetter<boolean> } = {},
+) {
+  return useQuery({
+    queryKey: computed(() => expenseKeys.summary(toValue(year))),
+    queryFn: () => expensesApi.summary(toValue(year)),
+    enabled: computed(() => toValue(options.enabled ?? true)),
+    placeholderData: keepPreviousData,
   })
 }
 

@@ -5,6 +5,7 @@ import type {
   CreateExpenseResult,
   Expense,
   ExpenseList,
+  ExpenseSummary,
   ExpenseListParams,
   ImportExpensesResult,
   UpdateExpenseInput,
@@ -13,6 +14,7 @@ import type {
 export const expensesApi = {
   list: (params: ExpenseListParams) => api.get<ExpenseList>('/expense', { query: params }),
   categories: () => api.get<CategoryList>('/expense/categories'),
+  summary: (year: number) => api.get<ExpenseSummary>('/expense/summary', { query: { year } }),
   create: (input: CreateExpenseInput) => api.post<CreateExpenseResult>('/expense', input),
   update: (id: string, input: UpdateExpenseInput) => api.patch<Expense>(`/expense/${id}`, input),
   remove: (id: string) => api.delete(`/expense/${id}`),

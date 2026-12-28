@@ -1,0 +1,204 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { NAlert, NButton, NCard, NDatePicker, NEmpty, NSkeleton } from 'naive-ui'
+import PageHeader from '@/components/layout/PageHeader.vue'
+import { errorMessage } from '@/api/client'
+import { formatCurrency } from '@/lib/format'
+import CategoryBreakdown from '../components/CategoryBreakdown.vue'
+import MonthlyTotalsChart from '../components/MonthlyTotalsChart.vue'
+import { currentMonth } from '../filters'
+import { useExpenseSummary } from '../queries'
+
+const route = useRoute()
+const router = useRouter()
+
+// The selected month lives in the URL (?month=yyyy-MM) so it survives reloads and can be shared
+const month = computed<string>({
+  get: () => {
+    const q = route.query.month
+    return typeof q === 'string' && /^\d{4}-\d{2}$/.test(q) ? q : currentMonth()
+  },
+  set: (value) => router.replace({ query: { ...route.query, month: value } }),
+})
+const year = computed(() => Number(month.value.slice(0, 4)))
+const monthNumber = computed(() => Number(month.value.slice(5, 7)))
+
+const { data: summary, isPending, isError, error, refetch } = useExpenseSummary(year)
+// January compares with December of the previous year
+const { data: previousYearSummary } = useExpenseSummary(() => year.value - 1, {
+  enabled: () => monthNumber.value === 1,
+})
+
+const selected = computed(() => summary.value?.months[monthNumber.value - 1])
+const previous = computed(() =>
+  monthNumber.value === 1
+    ? previousYearSummary.value?.months[11]
+    : summary.value?.months[monthNumber.value - 2],
+)
+
+const monthLabel = (y: number, m: number) =>
+  new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' })
+const selectedLabel = computed(() => monthLabel(year.value, monthNumber.value))
+const previousLabel = computed(() =>
+  monthNumber.value === 1
+    ? monthLabel(year.value - 1, 12)
+    : monthLabel(year.value, monthNumber.value - 1),
+)
+
+const change = computed(() => {
+  if (!selected.value || !previous.value) return null
+  const diff = selected.value.total - previous.value.total
+  const pct = previous.value.total > 0 ? diff / previous.value.total : null
+  return { diff, pct }
+})
+
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
+const changeText = computed(() => {
+  const c = change.value
+  if (!c) return '—'
+  const sign = c.diff > 0 ? '+' : c.diff < 0 ? '−' : ''
+  const pct = c.pct === null ? '' : ` (${sign}${percent.format(Math.abs(c.pct))})`
+  return `${sign}${formatCurrency(Math.abs(c.diff))}${pct}`
+})
+
+const topCategory = computed(() => selected.value?.categories[0])
+
+function selectMonth(m: number) {
+  month.value = `${year.value}-${String(m).padStart(2, '0')}`
+}
+
+function goToTransactions() {
+  router.push({ name: 'expenses' })
+}
+</script>
+
+<template>
+  <PageHeader title="Expenses summary" :subtitle="`Where the money went in ${selectedLabel}`">
+    <template #actions>
+      <NDatePicker
+        v-model:formatted-value="month"
+        type="month"
+        value-format="yyyy-MM"
+        format="MM/yyyy"
+        :clearable="false"
+        class="month-picker"
+      />
+    </template>
+  </PageHeader>
+
+  <NAlert v-if="isError" type="error" title="Could not load the summary">
+    <div class="error-body">
+      <span>{{ errorMessage(error) }}</span>
+      <NButton size="small" @click="refetch()">Try again</NButton>
+    </div>
+  </NAlert>
+
+  <template v-else>
+    <!-- Headline numbers for the selected month -->
+    <div class="kpis">
+      <NCard :bordered="false" size="small">
+        <div class="kpi-label">Spent in {{ selectedLabel }}</div>
+        <NSkeleton v-if="isPending" text style="width: 60%" />
+        <div v-else class="kpi-value">{{ formatCurrency(selected?.total ?? 0) }}</div>
+      </NCard>
+      <NCard :bordered="false" size="small">
+        <div class="kpi-label">Compared with {{ previousLabel }}</div>
+        <NSkeleton v-if="isPending" text style="width: 60%" />
+        <div v-else class="kpi-value">{{ changeText }}</div>
+        <div v-if="previous" class="kpi-note">{{ formatCurrency(previous.total) }} last month</div>
+      </NCard>
+      <NCard :bordered="false" size="small">
+        <div class="kpi-label">Expenses</div>
+        <NSkeleton v-if="isPending" text style="width: 40%" />
+        <div v-else class="kpi-value">{{ selected?.count ?? 0 }}</div>
+        <div v-if="topCategory" class="kpi-note">
+          Largest: {{ topCategory.category }} ({{ formatCurrency(topCategory.total) }})
+        </div>
+      </NCard>
+    </div>
+
+    <NCard :bordered="false" :title="`By category · ${selectedLabel}`" class="section">
+      <NSkeleton v-if="isPending" text :repeat="4" />
+      <CategoryBreakdown
+        v-else-if="selected && selected.categories.length"
+        :categories="selected.categories"
+        :total="selected.total"
+      />
+      <NEmpty v-else description="No expenses in this month">
+        <template #extra>
+          <NButton size="small" @click="goToTransactions">Go to transactions</NButton>
+        </template>
+      </NEmpty>
+    </NCard>
+
+    <NCard :bordered="false" :title="`Month by month · ${year}`" class="section">
+      <template #header-extra>
+        <span v-if="summary" class="year-total">
+          {{ formatCurrency(summary.total) }} in {{ year }}
+        </span>
+      </template>
+      <NSkeleton v-if="isPending" height="260px" />
+      <MonthlyTotalsChart
+        v-else-if="summary"
+        :months="summary.months"
+        :year="year"
+        :selected-month="monthNumber"
+        @select="selectMonth"
+      />
+      <p class="hint">Click a month to see its categories.</p>
+    </NCard>
+  </template>
+</template>
+
+<style scoped>
+.month-picker {
+  width: 140px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.kpi-label {
+  opacity: 0.65;
+  margin-bottom: 0.35rem;
+}
+
+.kpi-value {
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-note {
+  margin-top: 0.25rem;
+  opacity: 0.65;
+  font-size: 0.9em;
+}
+
+.section {
+  margin-bottom: 1rem;
+}
+
+.year-total {
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  margin: 0.5rem 0 0;
+  opacity: 0.55;
+  font-size: 0.9em;
+}
+
+.error-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+</style>

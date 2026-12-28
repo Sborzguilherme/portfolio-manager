@@ -3,7 +3,13 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { BusinessOutline, HomeOutline, TrendingUpOutline, WalletOutline } from '@vicons/ionicons5'
 import DashboardPage from '@/pages/DashboardPage.vue'
 
-export type NavRoute = RouteRecordRaw & { name: string; meta: { title: string; icon: Component } }
+/** A sub-entry in the sidebar, pointing at a named route */
+export type NavChild = { name: string; title: string }
+
+export type NavRoute = RouteRecordRaw & {
+  name: string
+  meta: { title: string; icon: Component; children?: NavChild[] }
+}
 
 export const navRoutes: NavRoute[] = [
   {
@@ -16,7 +22,14 @@ export const navRoutes: NavRoute[] = [
     path: '/expenses',
     name: 'expenses',
     component: () => import('@/modules/expenses/pages/ExpensesPage.vue'),
-    meta: { title: 'Expenses', icon: WalletOutline },
+    meta: {
+      title: 'Expenses',
+      icon: WalletOutline,
+      children: [
+        { name: 'expenses', title: 'Transactions' },
+        { name: 'expenses-summary', title: 'Summary' },
+      ],
+    },
   },
   {
     path: '/investments',
@@ -34,7 +47,16 @@ export const navRoutes: NavRoute[] = [
 
 const router = createRouter({
   history: createWebHistory(),
-  routes: [...navRoutes, { path: '/:pathMatch(.*)*', redirect: '/' }],
+  routes: [
+    ...navRoutes,
+    {
+      path: '/expenses/summary',
+      name: 'expenses-summary',
+      component: () => import('@/modules/expenses/pages/ExpensesSummaryPage.vue'),
+      meta: { title: 'Expenses summary' },
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
 })
 
 router.afterEach((to) => {

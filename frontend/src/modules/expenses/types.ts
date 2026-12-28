@@ -71,3 +71,28 @@ export type ImportExpensesResult = {
   /** Rows that already existed (same date, description and value) */
   skipped: number
 }
+
+/** Mirrors the backend's ExpenseSummary (GET /expense/summary?year=YYYY) */
+export type CategoryTotal = {
+  category: string
+  total: number
+  count: number
+}
+
+export type MonthSummary = {
+  /** 1 = January ... 12 = December */
+  month: number
+  total: number
+  count: number
+  /** Sorted by total, highest first */
+  categories: CategoryTotal[]
+}
+
+export type ExpenseSummary = {
+  year: number
+  total: number
+  count: number
+  /** Always 12 entries */
+  months: MonthSummary[]
+  categories: CategoryTotal[]
+}
