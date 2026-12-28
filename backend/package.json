@@ -11,8 +11,8 @@
     "migrations:create": "migrate-mongo create",
     "migrations:up": "migrate-mongo up",
     "migrations:down": "migrate-mongo down",
-    "lint": "eslint src/**/*.ts",
-    "format": "eslint src/**/*.ts --fix"
+    "lint": "eslint \"src/**/*.ts\"",
+    "format": "eslint \"src/**/*.ts\" --fix"
   },
   "author": "Guilherme Sborz",
   "license": "ISC",

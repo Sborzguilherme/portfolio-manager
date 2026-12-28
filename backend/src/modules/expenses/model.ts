@@ -1,8 +1,9 @@
 import { ObjectId } from 'mongodb';
-import { getDbClient, collectionNames } from '../db';
-import { UpdateExpense, Expense, GetAllExpenses, GetExpensesQuery } from '../types';
+import { getDbClient } from '../../db';
+import { UpdateExpense, Expense, GetAllExpenses, GetExpensesQuery } from './types';
 
-const ExpenseColletction = getDbClient().collection(collectionNames.EXPENSES);
+const COLLECTION_NAME = 'expenses';
+const ExpenseColletction = getDbClient().collection(COLLECTION_NAME);
 
 export async function findOne(_id: Expense['_id']) {
   return ExpenseColletction.findOne(new ObjectId(_id)) as unknown as Promise<Expense | null>;
@@ -141,6 +142,12 @@ function mapIdsFromBulkInsert(insertedIds: { [key: number]: ObjectId }) {
   };
 }
 
+// Shape of the error insertMany throws when some documents hit the unique index
+type BulkInsertError = {
+  writeErrors: unknown[];
+  result: { insertedIds: { [key: number]: ObjectId } };
+};
+
 export async function bulkInsert(expenses): Promise<{ _ids: string[] }> {
   try {
     const { insertedIds } = await ExpenseColletction.insertMany(expenses, {
@@ -148,10 +155,11 @@ export async function bulkInsert(expenses): Promise<{ _ids: string[] }> {
     });
 
     return mapIdsFromBulkInsert(insertedIds);
-  } catch (error: any) {
+  } catch (error) {
+    const bulkError = error as BulkInsertError;
     console.log(
-      `[expenseModel.${bulkInsert.name}]: Number of ignored duplicate records = ${error.writeErrors.length}`,
+      `[expenseModel.${bulkInsert.name}]: Number of ignored duplicate records = ${bulkError.writeErrors.length}`,
     );
-    return mapIdsFromBulkInsert(error.result.insertedIds);
+    return mapIdsFromBulkInsert(bulkError.result.insertedIds);
   }
 }

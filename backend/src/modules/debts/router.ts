@@ -1,8 +1,6 @@
 import { Router } from 'express';
-import expenseRouter from './expenseRouter';
 
+// Routes for the debts module are added in #32.
 const router = Router();
-
-router.use('/', expenseRouter);
 
 export default router;

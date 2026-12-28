@@ -7,9 +7,9 @@ import {
   GetExpensesQueryDto,
   UpdateExpense,
   UpdateExpenseDto,
-} from 'types';
-import { fromDateToString, fromStringToDate } from '../utils';
-import { DATE_FORMAT } from '../constants';
+} from './types';
+import { fromDateToString, fromStringToDate } from '../../utils';
+import { DATE_FORMAT } from '../../constants';
 
 export function getExpenseQueryFromDto(expenseQueryDto: GetExpensesQueryDto): GetExpensesQuery {
   const { startDate, endDate, category, pageNumber, pageSize } = expenseQueryDto;

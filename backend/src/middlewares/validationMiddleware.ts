@@ -1,4 +1,4 @@
-import { ZodSchema } from 'zod';
+import { ZodError, ZodSchema } from 'zod';
 import { Request, Response, NextFunction } from 'express';
 import { HTTP_ERRORS } from '../constants';
 
@@ -12,8 +12,8 @@ export function validate(schema: ZodSchema) {
       });
 
       return next();
-    } catch (err: any) {
-      console.log(`[${validate.name} error]`, err.errors);
+    } catch (err) {
+      console.log(`[${validate.name} error]`, (err as ZodError).errors);
       return res.status(HTTP_ERRORS.VALIDATION_ERROR.status).send({
         success: false,
         message: HTTP_ERRORS.VALIDATION_ERROR.message,

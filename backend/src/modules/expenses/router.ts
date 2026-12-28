@@ -1,13 +1,13 @@
 import { Router } from 'express';
-import { expenseController } from '../controller';
-import { validate, uploadMiddleware } from '../middlewares';
+import * as expenseController from './controller';
+import { validate, uploadMiddleware } from '../../middlewares';
 import {
   getExpenseByIdSchema,
   createExpenseSchema,
   deleteExpenseSchema,
   updateExpenseSchema,
   getExpensesSchema,
-} from '../schemas';
+} from './schemas';
 
 const router = Router();
 

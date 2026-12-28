@@ -2,17 +2,17 @@ import { NextFunction, Request, Response } from 'express';
 import { StatusCodes } from 'http-status-codes';
 import { createReadStream } from 'fs';
 import { parse } from 'fast-csv';
-import { ExpensesModel } from '../models';
-import { CreateExpenseDto, ExpenseCSVDto, GetExpensesQueryDto, UpdateExpenseDto } from 'types';
-import { formatExpensesFromCSV } from '../utils';
-import { APIError } from '../APIError';
-import { HTTP_ERRORS } from '../constants';
+import * as ExpensesModel from './model';
+import { CreateExpenseDto, ExpenseCSVDto, GetExpensesQueryDto, UpdateExpenseDto } from './types';
+import { formatExpensesFromCSV } from './csv';
+import { APIError } from '../../APIError';
+import { HTTP_ERRORS } from '../../constants';
 import {
   createExpenseFromDto,
   fromExpenseToDto,
   getExpenseQueryFromDto,
   updateExpenseFromDto,
-} from '../dto';
+} from './dto';
 
 export async function getExpenseById(req: Request, res: Response, next: NextFunction) {
   try {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createExpenseBodySchema, updateExpenseBodySchema, getExpensesQuery } from '../schemas';
+import { createExpenseBodySchema, updateExpenseBodySchema, getExpensesQuery } from './schemas';
 
 export type CreateExpenseDto = z.infer<typeof createExpenseBodySchema>;
 export type UpdateExpenseDto = z.infer<typeof updateExpenseBodySchema>;
