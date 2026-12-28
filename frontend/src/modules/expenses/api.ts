@@ -1,6 +1,8 @@
 import { api } from '@/api/client'
 import type {
   CategoryList,
+  ConfiguredCategory,
+  ConfiguredCategoryList,
   CreateExpenseInput,
   CreateExpenseResult,
   Expense,
@@ -16,6 +18,7 @@ import type {
 
 export const expensesApi = {
   list: (params: ExpenseListParams) => api.get<ExpenseList>('/expense', { query: params }),
+  /** Categories in use by expenses, for filtering (may include ones no longer configured) */
   categories: () => api.get<CategoryList>('/expense/categories'),
   summary: (year: number) => api.get<ExpenseSummary>('/expense/summary', { query: { year } }),
   create: (input: CreateExpenseInput) => api.post<CreateExpenseResult>('/expense', input),
@@ -33,4 +36,13 @@ export const expensesApi = {
   },
   confirmStatement: (rows: StatementImportRow[]) =>
     api.post<StatementImportResult>('/expense/import/statement', { rows }),
+}
+
+/** The configured category list, managed in the Admin page */
+export const expenseCategoriesApi = {
+  list: () => api.get<ConfiguredCategoryList>('/admin/expense-categories'),
+  create: (name: string) => api.post<ConfiguredCategory>('/admin/expense-categories', { name }),
+  rename: (id: string, name: string) =>
+    api.patch<ConfiguredCategory>(`/admin/expense-categories/${id}`, { name }),
+  remove: (id: string) => api.delete(`/admin/expense-categories/${id}`),
 }

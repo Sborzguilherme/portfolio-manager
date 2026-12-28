@@ -1,6 +1,6 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { expensesApi } from './api'
+import { expenseCategoriesApi, expensesApi } from './api'
 import type {
   CreateExpenseInput,
   ExpenseListParams,
@@ -13,6 +13,8 @@ export const expenseKeys = {
   list: (params: ExpenseListParams) => [...expenseKeys.all, 'list', params] as const,
   categories: () => [...expenseKeys.all, 'categories'] as const,
   summary: (year: number) => [...expenseKeys.all, 'summary', year] as const,
+  /** The configured list; under `all` so renames also refresh expense lists */
+  configuredCategories: () => [...expenseKeys.all, 'configured-categories'] as const,
 }
 
 export function useExpenseList(params: MaybeRefOrGetter<ExpenseListParams>) {
@@ -94,5 +96,48 @@ export function useConfirmStatement() {
   return useMutation({
     mutationFn: (rows: StatementImportRow[]) => expensesApi.confirmStatement(rows),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
+  })
+}
+
+/** Configured categories with usage counts (Admin page) */
+export function useConfiguredCategories() {
+  return useQuery({
+    queryKey: expenseKeys.configuredCategories(),
+    queryFn: () => expenseCategoriesApi.list().then((res) => res.categories),
+  })
+}
+
+/** Just the configured names, for category pickers */
+export function useCategoryNames() {
+  const query = useConfiguredCategories()
+  const names = computed(() => (query.data.value ?? []).map((category) => category.name))
+  return { ...query, names }
+}
+
+export function useCreateCategory() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => expenseCategoriesApi.create(name),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: expenseKeys.configuredCategories() }),
+  })
+}
+
+/** Renaming also renames every expense using the category, so refresh everything */
+export function useRenameCategory() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) =>
+      expenseCategoriesApi.rename(id, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
+  })
+}
+
+export function useDeleteCategory() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => expenseCategoriesApi.remove(id),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: expenseKeys.configuredCategories() }),
   })
 }

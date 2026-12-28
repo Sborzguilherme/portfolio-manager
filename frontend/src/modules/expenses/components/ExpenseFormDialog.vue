@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
-  NAutoComplete,
   NButton,
   NDatePicker,
   NForm,
@@ -16,7 +15,8 @@ import {
 } from 'naive-ui'
 import { errorMessage } from '@/api/client'
 import { formatCurrency } from '@/lib/format'
-import { useCreateExpense, useExpenseCategories, useUpdateExpense } from '../queries'
+import { useCategoryNames, useCreateExpense, useUpdateExpense } from '../queries'
+import CategorySelect from './CategorySelect.vue'
 import type { Expense } from '../types'
 
 const props = defineProps<{
@@ -36,7 +36,8 @@ const MAX_INSTALLMENTS = 99
 type FormModel = {
   /** yyyy-MM-dd */
   date: string | null
-  category: string
+  /** One of the configured categories */
+  category: string | null
   description: string
   value: number | null
   installments: number
@@ -58,7 +59,7 @@ function fromDisplayDate(date: string): string {
 }
 
 function emptyModel(): FormModel {
-  return { date: today(), category: '', description: '', value: null, installments: 1 }
+  return { date: today(), category: null, description: '', value: null, installments: 1 }
 }
 
 const message = useMessage()
@@ -66,29 +67,27 @@ const formRef = ref<FormInst | null>(null)
 const model = ref<FormModel>(emptyModel())
 const isEdit = computed(() => props.expense !== null)
 
+const { names: categoryNames } = useCategoryNames()
+/** Set when the expense being edited has a category that is no longer configured */
+const unknownCategory = ref<string | null>(null)
+
 // Fill the form each time the dialog opens
 watch(show, (open) => {
   if (!open) return
   const e = props.expense
+  const known = e ? categoryNames.value.includes(e.category) : true
+  unknownCategory.value = known ? null : (e?.category ?? null)
   model.value = e
     ? {
         date: fromDisplayDate(e.date),
-        category: e.category,
+        // Categories that are no longer configured must be replaced before saving
+        category: known ? e.category : null,
         description: e.description,
         value: e.value,
         installments: 1,
       }
     : emptyModel()
   formRef.value?.restoreValidation()
-})
-
-// Category autocomplete: existing categories that contain what was typed
-const { data: categories } = useExpenseCategories()
-const categoryOptions = computed(() => {
-  const typed = model.value.category.trim().toLowerCase()
-  return (categories.value ?? [])
-    .filter((c) => c.toLowerCase().includes(typed) && c !== model.value.category)
-    .map((c) => ({ label: c, value: c }))
 })
 
 // Brazilian number format in the value field: 1.234,56
@@ -109,7 +108,7 @@ const notBlank = (label: string): FormItemRule => ({
 
 const rules: FormRules = {
   date: { required: true, trigger: 'change', message: 'Pick a date' },
-  category: notBlank('Category'),
+  category: { required: true, trigger: 'change', message: 'Pick a category' },
   description: notBlank('Description'),
   value: {
     required: true,
@@ -146,7 +145,7 @@ async function save() {
   const m = model.value
   const fields = {
     date: m.date as string,
-    category: m.category.trim(),
+    category: m.category as string,
     description: m.description.trim(),
     value: m.value as number,
   }
@@ -190,13 +189,10 @@ async function save() {
 
       <div class="row">
         <NFormItem label="Category" path="category" class="grow">
-          <NAutoComplete
-            v-model:value="model.category"
-            :options="categoryOptions"
-            :get-show="() => true"
-            placeholder="e.g. Mercado"
-            clearable
-          />
+          <CategorySelect v-model:value="model.category" placeholder="Pick a category" />
+          <template v-if="unknownCategory && !model.category" #feedback>
+            "{{ unknownCategory }}" is no longer a category; pick one from the list
+          </template>
         </NFormItem>
         <NFormItem
           :label="isEdit || model.installments === 1 ? 'Date' : 'First installment'"

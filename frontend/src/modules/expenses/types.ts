@@ -58,6 +58,18 @@ export type CategoryList = {
   categories: string[]
 }
 
+/** A category configured in the Admin page (GET /admin/expense-categories) */
+export type ConfiguredCategory = {
+  _id: string
+  name: string
+  /** How many expenses use it; a category in use can't be deleted */
+  expenseCount: number
+}
+
+export type ConfiguredCategoryList = {
+  categories: ConfiguredCategory[]
+}
+
 /** What the user picked in the filter bar. Month and date range are mutually exclusive. */
 export type ExpenseFilterState = {
   /** yyyy-MM */

@@ -99,7 +99,7 @@ async function onSubmitFile() {
 const checked = computed(() => new Set(checkedKeys.value))
 const selectedRows = computed(() => reviewRows.value.filter((row) => checked.value.has(row.key)))
 const canConfirm = computed(
-  () => selectedRows.value.length > 0 && selectedRows.value.every((row) => row.category.trim()),
+  () => selectedRows.value.length > 0 && selectedRows.value.every((row) => row.category),
 )
 
 async function onConfirm() {
@@ -109,7 +109,7 @@ async function onConfirm() {
       selectedRows.value.map(({ date, description, category, value, type, installments }) => ({
         date,
         description,
-        category: category.trim(),
+        category,
         value,
         type,
         installments,

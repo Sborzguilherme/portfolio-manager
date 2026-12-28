@@ -1,6 +1,12 @@
 import type { Component } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { BusinessOutline, HomeOutline, TrendingUpOutline, WalletOutline } from '@vicons/ionicons5'
+import {
+  BusinessOutline,
+  HomeOutline,
+  SettingsOutline,
+  TrendingUpOutline,
+  WalletOutline,
+} from '@vicons/ionicons5'
 import DashboardPage from '@/pages/DashboardPage.vue'
 
 /** A sub-entry in the sidebar, pointing at a named route */
@@ -42,6 +48,12 @@ export const navRoutes: NavRoute[] = [
     name: 'debts',
     component: () => import('@/modules/debts/pages/DebtsPage.vue'),
     meta: { title: 'Debts', icon: BusinessOutline },
+  },
+  {
+    path: '/admin',
+    name: 'admin',
+    component: () => import('@/modules/admin/pages/AdminPage.vue'),
+    meta: { title: 'Admin', icon: SettingsOutline },
   },
 ]
 

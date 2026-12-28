@@ -2,7 +2,6 @@
 import { computed, h, ref } from 'vue'
 import {
   NAlert,
-  NAutoComplete,
   NButton,
   NDataTable,
   NTag,
@@ -11,7 +10,7 @@ import {
   type DataTableRowKey,
 } from 'naive-ui'
 import { formatCurrency } from '@/lib/format'
-import { useExpenseCategories } from '../queries'
+import CategorySelect from './CategorySelect.vue'
 import type { StatementPreview, StatementPreviewRow } from '../types'
 
 /** A preview row while it's being reviewed: `key` identifies it in the table */
@@ -23,30 +22,27 @@ const props = defineProps<{ preview: StatementPreview }>()
 const rows = defineModel<ReviewRow[]>('rows', { required: true })
 const checkedKeys = defineModel<DataTableRowKey[]>('checkedKeys', { required: true })
 
-const { data: categories } = useExpenseCategories()
-
-/** Existing categories containing what was typed, for the autocomplete */
-function categoryOptions(typed: string) {
-  const query = typed.trim().toLowerCase()
-  return (categories.value ?? [])
-    .filter((c) => c.toLowerCase().includes(query) && c !== typed)
-    .slice(0, 8)
+/** Set a row's category, and the same category on every row with the same description */
+function setCategory(row: ReviewRow, category: string) {
+  for (const other of rows.value) {
+    if (other.description === row.description) other.category = category
+  }
 }
 
 const checked = computed(() => new Set(checkedKeys.value))
 const missingCategory = computed(
-  () => rows.value.filter((row) => checked.value.has(row.key) && !row.category.trim()).length,
+  () => rows.value.filter((row) => checked.value.has(row.key) && !row.category).length,
 )
 
 // Fill the category of every checked row that has none, e.g. after a first card statement import
-const bulkCategory = ref('')
+const bulkCategory = ref<string | null>(null)
 function applyBulkCategory() {
-  const category = bulkCategory.value.trim()
+  const category = bulkCategory.value
   if (!category) return
   for (const row of rows.value) {
-    if (checked.value.has(row.key) && !row.category.trim()) row.category = category
+    if (checked.value.has(row.key) && !row.category) row.category = category
   }
-  bulkCategory.value = ''
+  bulkCategory.value = null
 }
 
 const FLAG_LABELS: Record<NonNullable<StatementPreviewRow['flag']>, string> = {
@@ -66,14 +62,12 @@ const columns = computed<DataTableColumns<ReviewRow>>(() => [
     key: 'category',
     width: 200,
     render: (row) =>
-      h(NAutoComplete, {
-        value: row.category,
+      h(CategorySelect, {
+        value: row.category || null,
         size: 'small',
-        placeholder: 'Category',
-        options: categoryOptions(row.category),
         // Only checked rows need a category
-        status: checked.value.has(row.key) && !row.category.trim() ? 'error' : undefined,
-        'onUpdate:value': (value: string) => (row.category = value ?? ''),
+        status: checked.value.has(row.key) && !row.category ? 'error' : undefined,
+        'onUpdate:value': (value: string | null) => setCategory(row, value ?? ''),
       }),
   },
   {
@@ -154,17 +148,13 @@ const counts = computed(() => ({
         {{ missingCategory }} selected {{ missingCategory === 1 ? 'row needs' : 'rows need' }} a
         category.
       </NText>
-      <NAutoComplete
+      <CategorySelect
         v-model:value="bulkCategory"
         size="small"
         placeholder="Category for all of them"
-        :options="categoryOptions(bulkCategory)"
         class="bulk-input"
-        @keyup.enter="applyBulkCategory"
       />
-      <NButton size="small" :disabled="!bulkCategory.trim()" @click="applyBulkCategory">
-        Apply
-      </NButton>
+      <NButton size="small" :disabled="!bulkCategory" @click="applyBulkCategory"> Apply </NButton>
     </div>
 
     <NDataTable
