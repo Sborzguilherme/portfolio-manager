@@ -50,8 +50,9 @@ export function createExpenseFromDto(expenseDto: CreateExpenseDto): CreateExpens
 }
 
 export function updateExpenseFromDto(expenseDto: UpdateExpenseDto): UpdateExpense {
-  return Object.keys(expenseDto).reduce((acc, key) => {
-    if (!expenseDto[key]) {
+  return Object.keys(expenseDto).reduce<UpdateExpense>((acc, key) => {
+    // Only skip fields that weren't sent; falsy values like 0 or '' are valid updates
+    if (expenseDto[key] === undefined) {
       return acc;
     }
 
@@ -62,7 +63,7 @@ export function updateExpenseFromDto(expenseDto: UpdateExpenseDto): UpdateExpens
 
     return {
       ...acc,
-      val,
+      [key]: val,
     };
   }, {});
 }
