@@ -66,3 +66,12 @@ export const api = {
     request<T>('PATCH', path, { ...options, body }),
   delete: <T = void>(path: string, options?: RequestOptions) => request<T>('DELETE', path, options),
 }
+
+/** Best message to show the user: the backend's `message` field when there is one. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    const body = error.body as { message?: unknown } | undefined
+    if (typeof body?.message === 'string') return body.message
+  }
+  return error instanceof Error ? error.message : 'Something went wrong'
+}

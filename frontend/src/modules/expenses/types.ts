@@ -30,6 +30,25 @@ export type ExpenseListParams = {
   endDate?: string
 }
 
+/** Body of POST /expense. `value` is the amount of each installment. */
+export type CreateExpenseInput = {
+  /** YYYY-MM-DD; with installments, the date of the first one */
+  date: string
+  category: string
+  description: string
+  value: number
+  /** Omit for a single expense; 2 or more creates one expense per month */
+  installments?: number
+}
+
+/** Body of PATCH /expense/:id */
+export type UpdateExpenseInput = Partial<Omit<CreateExpenseInput, 'installments'>>
+
+export type CreateExpenseResult = {
+  /** Ids of the inserted expenses; duplicates of existing expenses are skipped */
+  _id: { _ids: string[] }
+}
+
 export type CategoryList = {
   categories: string[]
 }

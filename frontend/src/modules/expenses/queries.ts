@@ -1,7 +1,7 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { expensesApi } from './api'
-import type { ExpenseListParams } from './types'
+import type { CreateExpenseInput, ExpenseListParams, UpdateExpenseInput } from './types'
 
 export const expenseKeys = {
   all: ['expenses'] as const,
@@ -31,6 +31,25 @@ export function useDeleteExpense() {
   return useMutation({
     mutationFn: (id: string) => expensesApi.remove(id),
     // Lists, totals and categories may all change after a delete
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
+  })
+}
+
+export function useCreateExpense() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: CreateExpenseInput) => expensesApi.create(input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
+  })
+}
+
+export function useUpdateExpense() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateExpenseInput }) =>
+      expensesApi.update(id, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
   })
 }

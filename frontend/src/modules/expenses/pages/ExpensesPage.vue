@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { NAlert, NButton, NCard, useMessage } from 'naive-ui'
+import { NAlert, NButton, NCard, NIcon, useMessage } from 'naive-ui'
+import { AddOutline } from '@vicons/ionicons5'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import ExpenseFilters from '../components/ExpenseFilters.vue'
+import ExpenseFormDialog from '../components/ExpenseFormDialog.vue'
 import ExpensesTable from '../components/ExpensesTable.vue'
 import { defaultFilters, toListParams } from '../filters'
 import { useDeleteExpense, useExpenseList } from '../queries'
@@ -42,14 +44,40 @@ async function onDelete(expense: Expense) {
   }
 }
 
-function onEdit() {
-  // The edit dialog arrives with the create/edit expense form (#28)
-  message.info('Editing will be available with the expense form')
+// Create/edit dialog: `editing` is null when creating
+const dialogOpen = ref(false)
+const editing = ref<Expense | null>(null)
+
+function openCreate() {
+  editing.value = null
+  dialogOpen.value = true
+}
+
+function onEdit(expense: Expense) {
+  editing.value = expense
+  dialogOpen.value = true
+}
+
+// After saving, show the month of the saved expense (its first installment)
+// unless it already falls inside the current date range
+function onSaved(date: string) {
+  const { startDate, endDate } = params.value
+  const visible = (!startDate || date >= startDate) && (!endDate || date <= endDate)
+  if (!visible) filters.value = { ...filters.value, month: date.slice(0, 7), range: null }
 }
 </script>
 
 <template>
-  <PageHeader title="Expenses" subtitle="Daily spending by month and category" />
+  <PageHeader title="Expenses" subtitle="Daily spending by month and category">
+    <template #actions>
+      <NButton type="primary" @click="openCreate">
+        <template #icon>
+          <NIcon><AddOutline /></NIcon>
+        </template>
+        New expense
+      </NButton>
+    </template>
+  </PageHeader>
 
   <NCard :bordered="false">
     <div class="toolbar">
@@ -77,6 +105,8 @@ function onEdit() {
       @delete="onDelete"
     />
   </NCard>
+
+  <ExpenseFormDialog v-model:show="dialogOpen" :expense="editing" @saved="onSaved" />
 </template>
 
 <style scoped>
