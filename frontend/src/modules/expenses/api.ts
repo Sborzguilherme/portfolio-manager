@@ -1,6 +1,8 @@
 import { api } from '@/api/client'
-import type { ExpenseFilters, ExpenseList } from './types'
+import type { CategoryList, ExpenseList, ExpenseListParams } from './types'
 
 export const expensesApi = {
-  list: (filters: ExpenseFilters) => api.get<ExpenseList>('/expense', { query: filters }),
+  list: (params: ExpenseListParams) => api.get<ExpenseList>('/expense', { query: params }),
+  categories: () => api.get<CategoryList>('/expense/categories'),
+  remove: (id: string) => api.delete(`/expense/${id}`),
 }

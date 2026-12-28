@@ -1,0 +1,36 @@
+import { computed, type MaybeRefOrGetter, toValue } from 'vue'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { expensesApi } from './api'
+import type { ExpenseListParams } from './types'
+
+export const expenseKeys = {
+  all: ['expenses'] as const,
+  list: (params: ExpenseListParams) => [...expenseKeys.all, 'list', params] as const,
+  categories: () => [...expenseKeys.all, 'categories'] as const,
+}
+
+export function useExpenseList(params: MaybeRefOrGetter<ExpenseListParams>) {
+  return useQuery({
+    queryKey: computed(() => expenseKeys.list(toValue(params))),
+    queryFn: () => expensesApi.list(toValue(params)),
+    // Keep showing the current page while the next one loads, instead of flashing an empty table
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useExpenseCategories() {
+  return useQuery({
+    queryKey: expenseKeys.categories(),
+    queryFn: () => expensesApi.categories().then((res) => res.categories),
+  })
+}
+
+export function useDeleteExpense() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => expensesApi.remove(id),
+    // Lists, totals and categories may all change after a delete
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
+  })
+}
