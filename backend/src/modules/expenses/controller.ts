@@ -156,9 +156,15 @@ export async function importExpenses(req: Request, res: Response, next: NextFunc
       }
     });
 
-    const result = await ExpensesModel.bulkInsert(expenses);
+    const { _ids } = await ExpensesModel.bulkInsert(expenses);
 
-    return res.status(StatusCodes.OK).send(result);
+    // Rows that hit the unique index (same date, description and value) are skipped
+    return res.status(StatusCodes.OK).send({
+      _ids,
+      total: expenses.length,
+      inserted: _ids.length,
+      skipped: expenses.length - _ids.length,
+    });
   } catch (error) {
     next(toAPIError(error, importExpenses.name));
     return true;

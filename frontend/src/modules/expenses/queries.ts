@@ -53,3 +53,12 @@ export function useUpdateExpense() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
   })
 }
+
+export function useImportExpenses() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (file: File) => expensesApi.importCsv(file),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
+  })
+}

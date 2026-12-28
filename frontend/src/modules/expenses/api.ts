@@ -6,6 +6,7 @@ import type {
   Expense,
   ExpenseList,
   ExpenseListParams,
+  ImportExpensesResult,
   UpdateExpenseInput,
 } from './types'
 
@@ -15,4 +16,9 @@ export const expensesApi = {
   create: (input: CreateExpenseInput) => api.post<CreateExpenseResult>('/expense', input),
   update: (id: string, input: UpdateExpenseInput) => api.patch<Expense>(`/expense/${id}`, input),
   remove: (id: string) => api.delete(`/expense/${id}`),
+  importCsv: (file: File) => {
+    const form = new FormData()
+    form.append('csvFile', file)
+    return api.post<ImportExpensesResult>('/expense/import', form)
+  },
 }

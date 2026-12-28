@@ -61,3 +61,13 @@ export type ExpenseFilterState = {
   range: [string, string] | null
   category: string | null
 }
+
+/** Response of POST /expense/import */
+export type ImportExpensesResult = {
+  _ids: string[]
+  /** Rows read from the file */
+  total: number
+  inserted: number
+  /** Rows that already existed (same date, description and value) */
+  skipped: number
+}
