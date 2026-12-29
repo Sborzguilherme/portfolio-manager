@@ -32,8 +32,8 @@ export const navRoutes: NavRoute[] = [
       title: 'Expenses',
       icon: WalletOutline,
       children: [
-        { name: 'expenses', title: 'Transactions' },
         { name: 'expenses-summary', title: 'Summary' },
+        { name: 'expenses', title: 'Transactions' },
       ],
     },
   },
