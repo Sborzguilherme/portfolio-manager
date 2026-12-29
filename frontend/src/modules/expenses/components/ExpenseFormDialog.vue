@@ -81,6 +81,10 @@ const message = useMessage()
 const formRef = ref<FormInst | null>(null)
 const model = ref<FormModel>(emptyModel())
 const isEdit = computed(() => props.expense !== null)
+/** Editing one installment of a purchase: some fields apply to all of them */
+const editedInstallment = computed(() =>
+  props.expense?.purchaseId ? props.expense.installments : null,
+)
 const isIncome = computed(() => model.value.type === 'income')
 const title = computed(() =>
   isEdit.value
@@ -192,7 +196,11 @@ async function save() {
   try {
     if (props.expense) {
       await updateExpense.mutateAsync({ id: props.expense._id, input: fields })
-      message.success(`Saved "${fields.description}"`)
+      message.success(
+        editedInstallment.value
+          ? `Saved "${fields.description}" on every installment`
+          : `Saved "${fields.description}"`,
+      )
     } else {
       // A single expense is sent without `installments`
       const installments = m.installments > 1 ? m.installments : undefined
@@ -301,6 +309,12 @@ async function save() {
         For outliers you want recorded but not counted in the summary's totals and charts.
       </p>
 
+      <p v-if="editedInstallment" class="hint installment-note">
+        Installment {{ editedInstallment.current }} of {{ editedInstallment.total }}. The
+        description, category, type and "leave out" apply to every installment of this purchase; the
+        date and value only to this one.
+      </p>
+
       <!-- Lets Enter submit the form -->
       <button type="submit" hidden />
     </NForm>
@@ -345,6 +359,10 @@ async function save() {
 .hint {
   margin: -0.5rem 0 0;
   opacity: 0.7;
+}
+
+.installment-note {
+  margin-top: 0.75rem;
 }
 
 .hidden-option {

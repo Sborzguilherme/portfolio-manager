@@ -30,8 +30,9 @@ const expenseFields = (
 
 /** Update a payment's transaction, unless it was deleted from Expenses meanwhile */
 async function syncExpense(contract: Contract, payment: ContractPayment) {
-  if (!payment.expenseId || !(await ExpensesModel.findOne(payment.expenseId))) return;
-  await ExpensesModel.updateOne(payment.expenseId, expenseFields(contract, payment));
+  const expense = payment.expenseId ? await ExpensesModel.findOne(payment.expenseId) : null;
+  if (!expense) return;
+  await ExpensesModel.updateOne(expense, expenseFields(contract, payment));
 }
 
 async function findContract(id: string, method: string): Promise<Contract> {

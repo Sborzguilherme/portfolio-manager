@@ -116,7 +116,7 @@ export async function updateExpense(req: Request, res: Response, next: NextFunct
 
     const updateExpensePayload = updateExpenseFromDto(req.body as UpdateExpenseDto);
 
-    const updatedExpense = await ExpensesModel.updateOne(_id, updateExpensePayload);
+    const updatedExpense = await ExpensesModel.updateOne(expense, updateExpensePayload);
 
     return res.status(StatusCodes.OK).send(updatedExpense);
   } catch (error) {
@@ -192,6 +192,7 @@ export async function importExpenses(req: Request, res: Response, next: NextFunc
     // Rows already saved (same date, description, value and type) are skipped
     await CategoriesModel.assertKnown(expenses, importExpenses.name);
 
+    await ExpensesModel.assignPurchaseIds(expenses);
     const duplicates = await ExpensesModel.findDuplicates(expenses);
     const newExpenses = expenses.filter((_expense, index) => !duplicates[index]);
     const { _ids } = newExpenses.length
@@ -300,6 +301,7 @@ export async function confirmStatementImport(req: Request, res: Response, next: 
       date: fromStringToDate(row.date, DATE_FORMAT.STRING_INPUT_FORMAT),
     }));
 
+    await ExpensesModel.assignPurchaseIds(expenses);
     const { _ids } = expenses.length
       ? await ExpensesModel.bulkInsert(expenses)
       : { _ids: [] as string[] };

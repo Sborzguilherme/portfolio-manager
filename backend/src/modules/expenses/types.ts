@@ -31,6 +31,16 @@ export type Expense = {
   type: ExpenseType;
   /** Recorded but left out of the summary, e.g. an outlier. Missing means false. */
   hidden?: boolean;
+  /**
+   * Shared by every installment of one purchase: they are one transaction, so editing the
+   * description, category, type or `hidden` of one edits them all. Only set on installments.
+   */
+  purchaseId?: string;
+  /**
+   * The description the row was first saved with, e.g. the bank's text on a statement. Kept
+   * when the description is edited, so re-importing a statement still finds the row.
+   */
+  originalDescription?: string;
 };
 
 export type ExpenseDto = {
@@ -42,6 +52,7 @@ export type ExpenseDto = {
   installments: Installments | null;
   type: ExpenseType;
   hidden: boolean;
+  purchaseId: string | null;
 };
 
 export type CreateExpense = Omit<Expense, '_id'>;

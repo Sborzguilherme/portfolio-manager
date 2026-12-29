@@ -64,7 +64,9 @@ export async function installmentDebts(today = new Date()): Promise<InstallmentD
 
   const byPurchase = new Map<string, Expense[]>();
   for (const expense of upcoming) {
-    const key = purchaseKey({ ...expense, installments: expense.installments! });
+    // Installments saved before purchases had an id are grouped by description and month
+    const key =
+      expense.purchaseId ?? purchaseKey({ ...expense, installments: expense.installments! });
     byPurchase.set(key, [...(byPurchase.get(key) ?? []), expense]);
   }
 

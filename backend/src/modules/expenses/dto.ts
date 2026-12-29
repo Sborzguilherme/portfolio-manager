@@ -1,4 +1,5 @@
 import moment from 'moment';
+import { ObjectId } from 'mongodb';
 import {
   CreateExpense,
   CreateExpenseDto,
@@ -37,10 +38,12 @@ export function createExpenseFromDto(dto: CreateExpenseDto): CreateExpense[] {
     ];
   }
 
+  // A purchase entered by hand is always a new one
   return withRemainingInstallments({
     ...expenseDto,
     date: fromStringToDate(expenseDto.date, DATE_FORMAT.STRING_INPUT_FORMAT),
     installments: { current: 1, total: expenseDto.installments },
+    purchaseId: new ObjectId().toHexString(),
   });
 }
 
@@ -52,7 +55,8 @@ export function createExpenseFromDto(dto: CreateExpenseDto): CreateExpense[] {
 export function withRemainingInstallments(expense: CreateExpense): CreateExpense[] {
   const expenses = [expense];
   // Leave out the _id that insertMany adds to an expense once it is saved
-  const { category, description, value, type, installments, hidden } = expense;
+  const { category, description, value, type, installments, hidden, purchaseId } = expense;
+  const { originalDescription } = expense;
   if (!installments) return expenses;
 
   for (let current = installments.current + 1; current <= installments.total; current++) {
@@ -63,6 +67,8 @@ export function withRemainingInstallments(expense: CreateExpense): CreateExpense
       type,
       // A hidden purchase stays hidden in every month
       ...(hidden ? { hidden } : {}),
+      ...(purchaseId ? { purchaseId } : {}),
+      ...(originalDescription ? { originalDescription } : {}),
       date: moment(expense.date)
         .add(current - installments.current, 'month')
         .toDate(),
@@ -73,19 +79,28 @@ export function withRemainingInstallments(expense: CreateExpense): CreateExpense
   return expenses;
 }
 
+/** The description a row was first saved with: what a statement calls it */
+export function sourceDescription(
+  expense: Pick<CreateExpense, 'description' | 'originalDescription'>,
+): string {
+  return expense.originalDescription ?? expense.description;
+}
+
 /**
- * Identifies the purchase an installment belongs to: same description, installment count,
- * type and month of the first installment.
+ * Identifies the purchase an installment belongs to: same original description, installment
+ * count, type and month of the first installment.
  */
 export function purchaseKey(
-  expense: Pick<CreateExpense, 'date' | 'description' | 'type'> & { installments: Installments },
+  expense: Pick<CreateExpense, 'date' | 'description' | 'originalDescription' | 'type'> & {
+    installments: Installments;
+  },
 ) {
   const { current, total } = expense.installments;
   const firstMonth = moment(expense.date)
     .subtract(current - 1, 'month')
     .format('YYYY-MM');
   // Rows saved before the type field existed are expenses
-  return [expense.description, total, expense.type ?? 'expense', firstMonth].join('|');
+  return [sourceDescription(expense), total, expense.type ?? 'expense', firstMonth].join('|');
 }
 
 /**
@@ -135,11 +150,14 @@ export function updateExpenseFromDto(expenseDto: UpdateExpenseDto): UpdateExpens
 }
 
 export function fromExpenseToDto(expense: Expense): ExpenseDto {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { originalDescription, ...rest } = expense;
   return {
-    ...expense,
+    ...rest,
     date: fromDateToString(expense.date),
     // Rows saved before the type field existed are expenses
     type: expense.type ?? 'expense',
     hidden: expense.hidden ?? false,
+    purchaseId: expense.purchaseId ?? null,
   };
 }

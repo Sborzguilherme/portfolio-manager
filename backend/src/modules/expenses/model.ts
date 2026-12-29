@@ -2,6 +2,7 @@ import moment from 'moment';
 import { ObjectId } from 'mongodb';
 import { getDbClient } from '../../db';
 import * as CategoriesModel from './categories/model';
+import { purchaseKey, sourceDescription } from './dto';
 import {
   UpdateExpense,
   Expense,
@@ -9,6 +10,7 @@ import {
   GetExpensesQuery,
   CategoryTotal,
   ExpenseSummary,
+  CreateExpense,
 } from './types';
 
 const COLLECTION_NAME = 'expenses';
@@ -18,10 +20,28 @@ export async function findOne(_id: Expense['_id']) {
   return ExpenseColletction.findOne(new ObjectId(_id)) as unknown as Promise<Expense | null>;
 }
 
-export async function updateOne(_id: Expense['_id'], expense: UpdateExpense): Promise<Expense> {
+// What all installments of a purchase share; value and date belong to each installment
+const PURCHASE_FIELDS = ['description', 'category', 'type', 'hidden'] as const;
+
+/**
+ * Update an expense. For an installment, the description, category, type and `hidden` are
+ * set on every installment of its purchase too, so they stay one transaction.
+ */
+export async function updateOne(expense: Expense, changes: UpdateExpense): Promise<Expense> {
+  const { _id, purchaseId } = expense;
+  const shared = Object.fromEntries(
+    PURCHASE_FIELDS.filter((field) => changes[field] !== undefined).map((field) => [
+      field,
+      changes[field],
+    ]),
+  );
+  if (purchaseId && Object.keys(shared).length) {
+    await ExpenseColletction.updateMany({ purchaseId }, { $set: shared });
+  }
+
   const updatedDocument = await ExpenseColletction.findOneAndUpdate(
     { _id: new ObjectId(_id) },
-    { $set: expense },
+    { $set: changes },
     { returnDocument: 'after' },
   );
 
@@ -37,6 +57,8 @@ export async function updateOne(_id: Expense['_id'], expense: UpdateExpense): Pr
     value: updatedDocument.value,
     installments: updatedDocument.installments,
     type: updatedDocument.type ?? 'expense',
+    hidden: updatedDocument.hidden ?? false,
+    purchaseId: updatedDocument.purchaseId,
   };
 }
 
@@ -101,6 +123,7 @@ export async function find({
             installments: '$installments',
             type: '$type',
             hidden: '$hidden',
+            purchaseId: '$purchaseId',
           },
         },
         total: {
@@ -158,7 +181,11 @@ type BulkInsertError = {
   result: { insertedIds: { [key: number]: ObjectId } };
 };
 
-export async function bulkInsert(expenses): Promise<{ _ids: string[] }> {
+export async function bulkInsert(expenses: CreateExpense[]): Promise<{ _ids: string[] }> {
+  // Remember the first description, so the row is still found after it's renamed
+  for (const expense of expenses) {
+    expense.originalDescription ??= expense.description;
+  }
   try {
     const { insertedIds } = await ExpenseColletction.insertMany(expenses, {
       ordered: false,
@@ -298,6 +325,7 @@ export async function categories(): Promise<string[]> {
 
 type DuplicateCandidate = Pick<Expense, 'date' | 'description' | 'value' | 'type'> & {
   installments?: Expense['installments'];
+  originalDescription?: string;
 };
 
 /**
@@ -306,7 +334,10 @@ type DuplicateCandidate = Pick<Expense, 'date' | 'description' | 'value' | 'type
  * saved ahead of time (see withRemainingInstallments) can differ from the one on next
  * month's statement by its day or by a cent of rounding.
  */
-function duplicateKey({ date, description, value, type, installments }: DuplicateCandidate) {
+function duplicateKey(row: DuplicateCandidate) {
+  const { date, value, type, installments } = row;
+  // Rows renamed since they were imported still match the statement's text
+  const description = sourceDescription(row);
   if (installments) {
     const { current, total } = installments;
     const month = moment(date).format('YYYY-MM');
@@ -324,6 +355,7 @@ function duplicateKey({ date, description, value, type, installments }: Duplicat
 export async function findDuplicates(rows: DuplicateCandidate[]): Promise<boolean[]> {
   if (rows.length === 0) return [];
 
+  const descriptions = [...new Set(rows.map(sourceDescription))];
   // Whole months, so installments saved on another day of the month are found too
   const times = rows.map((row) => row.date.getTime());
   const existing = (await ExpenseColletction.find(
@@ -336,9 +368,18 @@ export async function findDuplicates(rows: DuplicateCandidate[]): Promise<boolea
           .endOf('month')
           .toDate(),
       },
-      description: { $in: [...new Set(rows.map((row) => row.description))] },
+      $or: [{ originalDescription: { $in: descriptions } }, { description: { $in: descriptions } }],
     },
-    { projection: { date: 1, description: 1, value: 1, type: 1, installments: 1 } },
+    {
+      projection: {
+        date: 1,
+        description: 1,
+        originalDescription: 1,
+        value: 1,
+        type: 1,
+        installments: 1,
+      },
+    },
   ).toArray()) as unknown as DuplicateCandidate[];
 
   const remaining = new Map<string, number>();
@@ -364,12 +405,77 @@ export async function latestCategoryByDescription(
   if (unique.length === 0) return new Map();
 
   const groups = (await ExpenseColletction.aggregate([
-    { $match: { description: { $in: unique }, category: { $nin: [null, ''] } } },
+    {
+      $match: {
+        $or: [{ originalDescription: { $in: unique } }, { description: { $in: unique } }],
+        category: { $nin: [null, ''] },
+      },
+    },
     { $sort: { date: -1 } },
-    { $group: { _id: '$description', category: { $first: '$category' } } },
+    // A statement row matches what it was first saved as, even if it was renamed since
+    {
+      $group: {
+        _id: { $ifNull: ['$originalDescription', '$description'] },
+        category: { $first: '$category' },
+      },
+    },
   ]).toArray()) as { _id: string; category: string }[];
 
   return new Map(groups.map((group) => [group._id, group.category]));
+}
+
+/**
+ * Give imported installments the purchaseId of the purchase they belong to: the one already
+ * saved (by an earlier import or saved ahead) when there is one, else a new one shared by the
+ * batch's installments of that purchase. Sets `purchaseId` on the rows in place.
+ */
+export async function assignPurchaseIds(rows: CreateExpense[]): Promise<void> {
+  const pending = rows.filter((row) => row.installments && !row.purchaseId);
+  if (pending.length === 0) return;
+
+  // Every month the pending purchases have installments in
+  const firstMonths = pending.map((row) =>
+    moment(row.date)
+      .subtract(row.installments!.current - 1, 'month')
+      .startOf('month'),
+  );
+  const lastMonths = pending.map((row) =>
+    moment(row.date)
+      .add(row.installments!.total - row.installments!.current, 'month')
+      .endOf('month'),
+  );
+  const existing = (await ExpenseColletction.find(
+    {
+      purchaseId: { $exists: true },
+      date: { $gte: moment.min(firstMonths).toDate(), $lte: moment.max(lastMonths).toDate() },
+    },
+    {
+      projection: {
+        date: 1,
+        description: 1,
+        originalDescription: 1,
+        type: 1,
+        installments: 1,
+        purchaseId: 1,
+      },
+    },
+  ).toArray()) as unknown as Expense[];
+
+  const idByPurchase = new Map<string, string>();
+  for (const expense of existing) {
+    if (!expense.installments || !expense.purchaseId) continue;
+    idByPurchase.set(
+      purchaseKey({ ...expense, installments: expense.installments }),
+      expense.purchaseId,
+    );
+  }
+
+  for (const row of pending) {
+    const key = purchaseKey({ ...row, installments: row.installments! });
+    const purchaseId = idByPurchase.get(key) ?? new ObjectId().toHexString();
+    idByPurchase.set(key, purchaseId);
+    row.purchaseId = purchaseId;
+  }
 }
 
 /** Every installment of a purchase (money out), oldest first */

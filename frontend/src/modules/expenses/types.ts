@@ -18,6 +18,11 @@ export type Expense = {
   type: ExpenseType
   /** Recorded but left out of the summary, e.g. an outlier */
   hidden: boolean
+  /**
+   * Shared by the installments of one purchase; editing the description, category, type or
+   * "leave out" of one edits them all. Null for expenses without installments.
+   */
+  purchaseId: string | null
 }
 
 export type ExpenseList = {
