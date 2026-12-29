@@ -89,6 +89,10 @@ const hasInstallments = computed(() => purchaseCount.value > 0)
     >
       <NSkeleton v-if="isPending" height="260px" />
       <InstallmentsDueChart v-else-if="data" :months="data.months" />
+      <p class="hint">
+        Card bills are paid at the start of the next month, so an installment counts as paid once
+        its month is over, and each bar shows the installments charged the month before.
+      </p>
     </NCard>
   </template>
 </template>
@@ -109,6 +113,12 @@ const hasInstallments = computed(() => purchaseCount.value > 0)
 
 .section {
   margin-bottom: 1rem;
+}
+
+.hint {
+  margin: 0.75rem 0 0;
+  color: var(--pm-text-muted);
+  font-size: 0.85rem;
 }
 
 .error-body {

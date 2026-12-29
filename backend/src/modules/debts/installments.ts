@@ -13,14 +13,14 @@ export type InstallmentPurchase = {
   paidInstallments: number;
   remainingInstallments: number;
   remainingAmount: number;
-  /** 'YYYY-MM-DD' */
-  nextDate: string;
-  /** 'YYYY-MM-DD' */
-  lastDate: string;
+  /** 'YYYY-MM', when the next installment is paid */
+  nextPaymentMonth: string;
+  /** 'YYYY-MM', when the last installment is paid */
+  lastPaymentMonth: string;
 };
 
 export type InstallmentMonth = {
-  /** 'YYYY-MM' */
+  /** 'YYYY-MM', the month the installments are paid in */
   month: string;
   total: number;
   count: number;
@@ -30,22 +30,24 @@ export type InstallmentDebts = {
   totalRemaining: number;
   /** Highest amount remaining first */
   purchases: InstallmentPurchase[];
-  /** Upcoming months with installments due, in order */
+  /** Upcoming payment months, in order */
   months: InstallmentMonth[];
 };
 
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
-const isoDate = (date: Date) => moment.utc(date).format('YYYY-MM-DD');
+/** The card bill with an installment is paid at the start of the following month */
+const paymentMonth = (date: Date) => moment.utc(date).add(1, 'month').format('YYYY-MM');
 
 /**
- * What's still owed on installment purchases: the installments saved ahead with a date after
- * today, grouped by purchase. An installment dated today counts as paid.
+ * What's still owed on installment purchases, grouped by purchase. Installments are charged to
+ * the card and its bill is paid at the start of the following month, so an installment counts
+ * as paid once its month is over: on Dec 29, one dated Dec 9 is still owed (paid in January).
  */
 export async function installmentDebts(today = new Date()): Promise<InstallmentDebts> {
   // Dates are stored at midnight UTC
-  const startOfToday = moment.utc(today).startOf('day');
-  const upcoming = (await ExpensesModel.findInstallments()).filter((expense) =>
-    moment.utc(expense.date).isAfter(startOfToday),
+  const startOfMonth = moment.utc(today).startOf('month');
+  const upcoming = (await ExpensesModel.findInstallments()).filter(
+    (expense) => !moment.utc(expense.date).isBefore(startOfMonth),
   );
 
   const byPurchase = new Map<string, Expense[]>();
@@ -68,8 +70,8 @@ export async function installmentDebts(today = new Date()): Promise<InstallmentD
         paidInstallments: totalInstallments - installments.length,
         remainingInstallments: installments.length,
         remainingAmount: roundMoney(installments.reduce((sum, i) => sum + i.value, 0)),
-        nextDate: isoDate(next.date),
-        lastDate: isoDate(last.date),
+        nextPaymentMonth: paymentMonth(next.date),
+        lastPaymentMonth: paymentMonth(last.date),
       };
     })
     .sort(
@@ -78,7 +80,7 @@ export async function installmentDebts(today = new Date()): Promise<InstallmentD
 
   const byMonth = new Map<string, InstallmentMonth>();
   for (const expense of upcoming) {
-    const month = moment.utc(expense.date).format('YYYY-MM');
+    const month = paymentMonth(expense.date);
     const entry = byMonth.get(month) ?? { month, total: 0, count: 0 };
     entry.total += expense.value;
     entry.count += 1;

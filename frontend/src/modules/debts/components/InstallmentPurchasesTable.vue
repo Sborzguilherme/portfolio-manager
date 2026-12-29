@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { h } from 'vue'
 import { NDataTable, NProgress, useThemeVars, type DataTableColumns } from 'naive-ui'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrency } from '@/lib/format'
 import CategoryLabel from '@/modules/expenses/components/CategoryLabel.vue'
 import type { InstallmentPurchase } from '../types'
 
 defineProps<{ purchases: InstallmentPurchase[]; loading?: boolean }>()
 
 const themeVars = useThemeVars()
+
+/** '2028-07' -> 'Jul 2028' */
+const monthLabel = (month: string) => {
+  const [year, monthNumber] = month.split('-').map(Number)
+  return new Date(year, monthNumber - 1, 1).toLocaleString('en-US', {
+    month: 'short',
+    year: 'numeric',
+  })
+}
 
 const columns: DataTableColumns<InstallmentPurchase> = [
   {
@@ -53,11 +62,11 @@ const columns: DataTableColumns<InstallmentPurchase> = [
     render: (row) => h('span', { class: 'strong' }, formatCurrency(row.remainingAmount)),
   },
   {
-    title: 'Last one',
-    key: 'lastDate',
+    title: 'Paid off in',
+    key: 'lastPaymentMonth',
     align: 'right',
-    sorter: (a, b) => a.lastDate.localeCompare(b.lastDate),
-    render: (row) => formatDate(row.lastDate),
+    sorter: (a, b) => a.lastPaymentMonth.localeCompare(b.lastPaymentMonth),
+    render: (row) => monthLabel(row.lastPaymentMonth),
   },
 ]
 </script>
@@ -67,7 +76,7 @@ const columns: DataTableColumns<InstallmentPurchase> = [
     :columns="columns"
     :data="purchases"
     :loading="loading"
-    :row-key="(row: InstallmentPurchase) => `${row.description}|${row.lastDate}`"
+    :row-key="(row: InstallmentPurchase) => `${row.description}|${row.lastPaymentMonth}`"
     :bordered="false"
     size="small"
   >

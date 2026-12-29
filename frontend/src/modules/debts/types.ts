@@ -8,14 +8,14 @@ export type InstallmentPurchase = {
   paidInstallments: number
   remainingInstallments: number
   remainingAmount: number
-  /** 'YYYY-MM-DD' */
-  nextDate: string
-  /** 'YYYY-MM-DD' */
-  lastDate: string
+  /** 'YYYY-MM', when the next installment is paid */
+  nextPaymentMonth: string
+  /** 'YYYY-MM', when the last installment is paid */
+  lastPaymentMonth: string
 }
 
 export type InstallmentMonth = {
-  /** 'YYYY-MM' */
+  /** 'YYYY-MM', the month the installments are paid in (the month after they're charged) */
   month: string
   total: number
   count: number
@@ -25,6 +25,6 @@ export type InstallmentDebts = {
   totalRemaining: number
   /** Highest amount remaining first */
   purchases: InstallmentPurchase[]
-  /** Upcoming months with installments due, in order */
+  /** Upcoming payment months, in order */
   months: InstallmentMonth[]
 }
