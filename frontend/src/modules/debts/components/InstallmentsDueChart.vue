@@ -17,14 +17,23 @@ import type { InstallmentMonth } from '../types'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip)
 
-const props = defineProps<{ months: InstallmentMonth[] }>()
+const props = defineProps<{
+  months: InstallmentMonth[]
+  /** 'YYYY-MM' of the highlighted month */
+  selectedMonth?: string | null
+}>()
+
+const emit = defineEmits<{ select: [month: string] }>()
 
 const themeVars = useThemeVars()
 const { isDark } = useThemeMode()
 
-// Same indigo steps as the expenses month chart: bars recede, the hovered one is full strength
+// Same indigo steps as the expenses month chart: the selected or hovered month at full
+// strength, the rest a step that recedes
 const colors = computed(() =>
-  isDark.value ? { hover: '#818cf8', bar: '#4338ca' } : { hover: '#4f46e5', bar: '#818cf8' },
+  isDark.value
+    ? { selected: '#818cf8', other: '#4338ca' }
+    : { selected: '#4f46e5', other: '#818cf8' },
 )
 
 /** '2027-01' -> 'Jan 27' (short) or 'January 2027' (long) */
@@ -42,8 +51,10 @@ const data = computed<ChartData<'bar'>>(() => ({
     {
       label: 'Due',
       data: props.months.map((m) => m.total),
-      backgroundColor: colors.value.bar,
-      hoverBackgroundColor: colors.value.hover,
+      backgroundColor: props.months.map((m) =>
+        m.month === props.selectedMonth ? colors.value.selected : colors.value.other,
+      ),
+      hoverBackgroundColor: colors.value.selected,
       borderRadius: { topLeft: 6, topRight: 6 },
       borderSkipped: 'bottom',
       maxBarThickness: 36,
@@ -57,6 +68,13 @@ const options = computed<ChartOptions<'bar'>>(() => ({
   animation: false,
   // Hovering anywhere in a month's column shows its tooltip, not just over the bar
   interaction: { mode: 'index', intersect: false },
+  onClick: (_event, elements) => {
+    if (elements.length) emit('select', props.months[elements[0].index].month)
+  },
+  onHover: (event, elements) => {
+    const target = event.native?.target as HTMLElement | undefined
+    if (target) target.style.cursor = elements.length ? 'pointer' : 'default'
+  },
   plugins: {
     legend: { display: false },
     tooltip: {

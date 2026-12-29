@@ -19,11 +19,23 @@ export type InstallmentPurchase = {
   lastPaymentMonth: string;
 };
 
+/** One installment due in a month */
+export type DueInstallment = {
+  description: string;
+  category: string;
+  value: number;
+  /** Which installment this is: 3 of 10 */
+  current: number;
+  total: number;
+};
+
 export type InstallmentMonth = {
   /** 'YYYY-MM', the month the installments are paid in */
   month: string;
   total: number;
   count: number;
+  /** Highest value first */
+  installments: DueInstallment[];
 };
 
 export type InstallmentDebts = {
@@ -81,12 +93,25 @@ export async function installmentDebts(today = new Date()): Promise<InstallmentD
   const byMonth = new Map<string, InstallmentMonth>();
   for (const expense of upcoming) {
     const month = paymentMonth(expense.date);
-    const entry = byMonth.get(month) ?? { month, total: 0, count: 0 };
+    const entry = byMonth.get(month) ?? { month, total: 0, count: 0, installments: [] };
     entry.total += expense.value;
     entry.count += 1;
+    entry.installments.push({
+      description: expense.description,
+      category: expense.category,
+      value: expense.value,
+      current: expense.installments!.current,
+      total: expense.installments!.total,
+    });
     byMonth.set(month, entry);
   }
-  const months = [...byMonth.values()].map((m) => ({ ...m, total: roundMoney(m.total) }));
+  const months = [...byMonth.values()].map((m) => ({
+    ...m,
+    total: roundMoney(m.total),
+    installments: m.installments.sort(
+      (a, b) => b.value - a.value || a.description.localeCompare(b.description),
+    ),
+  }));
 
   return {
     totalRemaining: roundMoney(purchases.reduce((sum, p) => sum + p.remainingAmount, 0)),

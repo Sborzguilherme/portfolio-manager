@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NAlert, NButton, NCard, NEmpty, NSkeleton } from 'naive-ui'
 import PageHeader from '@/components/layout/PageHeader.vue'
@@ -8,6 +8,7 @@ import { formatCurrency } from '@/lib/format'
 import { useInstallmentDebts } from '../queries'
 import InstallmentPurchasesTable from '../components/InstallmentPurchasesTable.vue'
 import InstallmentsDueChart from '../components/InstallmentsDueChart.vue'
+import MonthInstallments from '../components/MonthInstallments.vue'
 
 const router = useRouter()
 const { data, isPending, isError, error, refetch } = useInstallmentDebts()
@@ -25,6 +26,14 @@ const purchaseCount = computed(() => data.value?.purchases.length ?? 0)
 const nextMonth = computed(() => data.value?.months[0])
 const lastMonth = computed(() => data.value?.months.at(-1))
 const hasInstallments = computed(() => purchaseCount.value > 0)
+
+// The month whose installments are listed under the chart: the next one until a bar is
+// clicked, and again if the clicked month has nothing left (e.g. after a purchase is deleted)
+const pickedMonth = ref<string | null>(null)
+const shownMonth = computed(() => {
+  const months = data.value?.months ?? []
+  return months.find((m) => m.month === pickedMonth.value)?.month ?? months[0]?.month ?? null
+})
 </script>
 
 <template>
@@ -88,10 +97,23 @@ const hasInstallments = computed(() => purchaseCount.value > 0)
       class="section"
     >
       <NSkeleton v-if="isPending" height="260px" />
-      <InstallmentsDueChart v-else-if="data" :months="data.months" />
+      <template v-else-if="data">
+        <InstallmentsDueChart
+          :months="data.months"
+          :selected-month="shownMonth"
+          @select="pickedMonth = $event"
+        />
+        <MonthInstallments
+          v-if="shownMonth"
+          :months="data.months"
+          :month="shownMonth"
+          @select="pickedMonth = $event"
+        />
+      </template>
       <p class="hint">
         Card bills are paid at the start of the next month, so an installment counts as paid once
-        its month is over, and each bar shows the installments charged the month before.
+        its month is over, and each bar shows the installments charged the month before. Click a bar
+        to see its installments.
       </p>
     </NCard>
   </template>
