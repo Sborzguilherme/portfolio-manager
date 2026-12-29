@@ -8,6 +8,8 @@ import {
   NInput,
   NInputNumber,
   NModal,
+  NRadioButton,
+  NRadioGroup,
   useMessage,
   type FormInst,
   type FormItemRule,
@@ -17,7 +19,7 @@ import { errorMessage } from '@/api/client'
 import { DATE_PICKER_FORMAT, formatCurrency } from '@/lib/format'
 import { useCategoryNames, useCreateExpense, useUpdateExpense } from '../queries'
 import CategorySelect from './CategorySelect.vue'
-import type { Expense } from '../types'
+import type { Expense, ExpenseType } from '../types'
 
 const props = defineProps<{
   /** The expense to edit, or null to create a new one */
@@ -34,6 +36,8 @@ const emit = defineEmits<{
 const MAX_INSTALLMENTS = 99
 
 type FormModel = {
+  /** Money out or in */
+  type: ExpenseType
   /** yyyy-MM-dd */
   date: string | null
   /** One of the configured categories */
@@ -59,13 +63,35 @@ function fromDisplayDate(date: string): string {
 }
 
 function emptyModel(): FormModel {
-  return { date: today(), category: null, description: '', value: null, installments: 1 }
+  return {
+    type: 'expense',
+    date: today(),
+    category: null,
+    description: '',
+    value: null,
+    installments: 1,
+  }
 }
 
 const message = useMessage()
 const formRef = ref<FormInst | null>(null)
 const model = ref<FormModel>(emptyModel())
 const isEdit = computed(() => props.expense !== null)
+const isIncome = computed(() => model.value.type === 'income')
+const title = computed(() =>
+  isEdit.value
+    ? isIncome.value
+      ? 'Edit income'
+      : 'Edit expense'
+    : isIncome.value
+      ? 'New income'
+      : 'New expense',
+)
+
+// Income is never paid in installments
+watch(isIncome, (income) => {
+  if (income) model.value.installments = 1
+})
 
 const { names: categoryNames } = useCategoryNames()
 /** Set when the expense being edited has a category that is no longer configured */
@@ -79,6 +105,7 @@ watch(show, (open) => {
   unknownCategory.value = known ? null : (e?.category ?? null)
   model.value = e
     ? {
+        type: e.type ?? 'expense',
         date: fromDisplayDate(e.date),
         // Categories that are no longer configured must be replaced before saving
         category: known ? e.category : null,
@@ -148,7 +175,9 @@ async function save() {
     category: m.category as string,
     description: m.description.trim(),
     value: m.value as number,
+    type: m.type,
   }
+  const noun = m.type === 'income' ? 'income' : 'expense'
 
   try {
     if (props.expense) {
@@ -161,7 +190,7 @@ async function save() {
       message.success(
         installments
           ? `Added ${installments} installments of "${fields.description}"`
-          : `Added "${fields.description}"`,
+          : `Added ${noun} "${fields.description}"`,
       )
     }
 
@@ -177,19 +206,32 @@ async function save() {
   <NModal
     v-model:show="show"
     preset="card"
-    :title="isEdit ? 'Edit expense' : 'New expense'"
+    :title="title"
     :mask-closable="!saving"
     :close-on-esc="!saving"
     class="expense-dialog"
   >
     <NForm ref="formRef" :model="model" :rules="rules" @submit.prevent="save">
+      <NFormItem :show-label="false" :show-feedback="false" class="type">
+        <NRadioGroup v-model:value="model.type" name="type">
+          <NRadioButton value="expense">Expense</NRadioButton>
+          <NRadioButton value="income">Income</NRadioButton>
+        </NRadioGroup>
+      </NFormItem>
+
       <NFormItem label="Description" path="description">
-        <NInput v-model:value="model.description" placeholder="e.g. Groceries at Condor" />
+        <NInput
+          v-model:value="model.description"
+          :placeholder="isIncome ? 'e.g. Salary' : 'e.g. Groceries at Condor'"
+        />
       </NFormItem>
 
       <div class="row">
         <NFormItem label="Category" path="category" class="grow">
-          <CategorySelect v-model:value="model.category" placeholder="Pick a category" />
+          <CategorySelect
+            v-model:value="model.category"
+            :placeholder="isIncome ? 'e.g. Salário' : 'Pick a category'"
+          />
           <template v-if="unknownCategory && !model.category" #feedback>
             "{{ unknownCategory }}" is no longer a category; pick one from the list
           </template>
@@ -225,7 +267,7 @@ async function save() {
             <template #prefix>R$</template>
           </NInputNumber>
         </NFormItem>
-        <NFormItem v-if="!isEdit" label="Installments" path="installments">
+        <NFormItem v-if="!isEdit && !isIncome" label="Installments" path="installments">
           <NInputNumber
             v-model:value="model.installments"
             :min="1"
@@ -249,7 +291,7 @@ async function save() {
       <div class="footer">
         <NButton :disabled="saving" @click="show = false">Cancel</NButton>
         <NButton type="primary" :loading="saving" @click="save">
-          {{ isEdit ? 'Save' : 'Add expense' }}
+          {{ isEdit ? 'Save' : isIncome ? 'Add income' : 'Add expense' }}
         </NButton>
       </div>
     </template>
@@ -257,6 +299,10 @@ async function save() {
 </template>
 
 <style scoped>
+.type {
+  margin-bottom: 1rem;
+}
+
 .row {
   display: flex;
   gap: 1rem;

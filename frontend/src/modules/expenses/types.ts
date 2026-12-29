@@ -44,6 +44,8 @@ export type CreateExpenseInput = {
   value: number
   /** Omit for a single expense; 2 or more creates one expense per month */
   installments?: number
+  /** Money out or in; defaults to 'expense' */
+  type?: ExpenseType
 }
 
 /** Body of PATCH /expense/:id */

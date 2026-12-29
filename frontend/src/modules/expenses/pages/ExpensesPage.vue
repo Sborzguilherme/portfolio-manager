@@ -81,7 +81,7 @@ function onSaved(date: string) {
         <template #icon>
           <NIcon><AddOutline /></NIcon>
         </template>
-        New expense
+        New transaction
       </NButton>
     </template>
   </PageHeader>
