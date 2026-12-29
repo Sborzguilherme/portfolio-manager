@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NAlert, NButton, NCard, NDatePicker, NEmpty, NIcon, NSkeleton } from 'naive-ui'
+import { NAlert, NButton, NCard, NEmpty, NIcon, NSkeleton } from 'naive-ui'
 import { ArrowDownOutline, ArrowUpOutline, RemoveOutline } from '@vicons/ionicons5'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
-import { formatCurrency, MONTH_PICKER_FORMAT } from '@/lib/format'
+import { formatCurrency } from '@/lib/format'
 import CategoryBreakdown from '../components/CategoryBreakdown.vue'
 import MonthlyTotalsChart from '../components/MonthlyTotalsChart.vue'
+import PeriodPicker from '../components/PeriodPicker.vue'
 import { currentMonth } from '../filters'
 import { useExpenseSummary } from '../queries'
 
@@ -22,8 +23,15 @@ const month = computed<string>({
   },
   set: (value) => router.replace({ query: { ...route.query, month: value } }),
 })
-const year = computed(() => Number(month.value.slice(0, 4)))
-const monthNumber = computed(() => Number(month.value.slice(5, 7)))
+const pad = (n: number) => String(n).padStart(2, '0')
+const year = computed<number>({
+  get: () => Number(month.value.slice(0, 4)),
+  set: (value) => (month.value = `${value}-${pad(monthNumber.value)}`),
+})
+const monthNumber = computed<number>({
+  get: () => Number(month.value.slice(5, 7)),
+  set: (value) => (month.value = `${year.value}-${pad(value)}`),
+})
 
 const { data: summary, isPending, isError, error, refetch } = useExpenseSummary(year)
 // January compares with December of the previous year
@@ -77,7 +85,12 @@ const changeIcon = computed(() =>
 const topCategory = computed(() => selected.value?.categories[0])
 
 function selectMonth(m: number) {
-  month.value = `${year.value}-${String(m).padStart(2, '0')}`
+  monthNumber.value = m
+}
+
+// The picker has no "All year" chip here, so the month is never null
+function onPickMonth(m: number | null) {
+  if (m !== null) monthNumber.value = m
 }
 
 function goToTransactions() {
@@ -86,18 +99,14 @@ function goToTransactions() {
 </script>
 
 <template>
-  <PageHeader title="Expenses summary" :subtitle="`Where the money went in ${selectedLabel}`">
-    <template #actions>
-      <NDatePicker
-        v-model:formatted-value="month"
-        type="month"
-        value-format="yyyy-MM"
-        :format="MONTH_PICKER_FORMAT"
-        :clearable="false"
-        class="month-picker"
-      />
-    </template>
-  </PageHeader>
+  <PageHeader title="Expenses summary" :subtitle="`Where the money went in ${selectedLabel}`" />
+
+  <PeriodPicker
+    v-model:year="year"
+    :month="monthNumber"
+    class="period-bar"
+    @update:month="onPickMonth"
+  />
 
   <NAlert v-if="isError" type="error" title="Could not load the summary">
     <div class="error-body">
@@ -176,8 +185,8 @@ function goToTransactions() {
 </template>
 
 <style scoped>
-.month-picker {
-  width: 140px;
+.period-bar {
+  margin-bottom: 1.25rem;
 }
 
 .kpis {
