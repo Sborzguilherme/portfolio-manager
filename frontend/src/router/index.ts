@@ -47,7 +47,14 @@ export const navRoutes: NavRoute[] = [
     path: '/debts',
     name: 'debts',
     component: () => import('@/modules/debts/pages/DebtsPage.vue'),
-    meta: { title: 'Debts', icon: BusinessOutline },
+    meta: {
+      title: 'Debts',
+      icon: BusinessOutline,
+      children: [
+        { name: 'debts', title: 'Installments' },
+        { name: 'debts-mortgage', title: 'Mortgage' },
+      ],
+    },
   },
   {
     path: '/admin',
@@ -66,6 +73,12 @@ const router = createRouter({
       name: 'expenses-summary',
       component: () => import('@/modules/expenses/pages/ExpensesSummaryPage.vue'),
       meta: { title: 'Expenses summary' },
+    },
+    {
+      path: '/debts/mortgage',
+      name: 'debts-mortgage',
+      component: () => import('@/modules/debts/pages/MortgagePage.vue'),
+      meta: { title: 'Mortgage' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

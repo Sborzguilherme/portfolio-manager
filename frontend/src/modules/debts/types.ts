@@ -40,3 +40,75 @@ export type InstallmentDebts = {
   /** Upcoming payment months, in order */
   months: InstallmentMonth[]
 }
+
+/** Paga, Emitida (billed, not paid yet) and Projetada; anything else is 'other' */
+export type MortgageInstallmentStatus = 'paid' | 'issued' | 'projected' | 'other'
+
+/** One row of the bank statement's balance table, as printed */
+export type MortgageInstallment = {
+  number: number
+  /** 'YYYY-MM-DD' */
+  dueDate: string
+  amortization: number
+  interest: number
+  installmentIndex: number
+  mipInsurance: number
+  dfiInsurance: number
+  resInsurance: number
+  /** TCA, the monthly administration fee */
+  fee: number
+  fine: number
+  lateInterest: number
+  financialAdjustment: number
+  fgts: number
+  balanceIndex: number
+  agreement: number
+  status: MortgageInstallmentStatus
+  /** As printed, e.g. 'Paga' */
+  statusLabel: string
+  total: number
+  /** Balance after this installment */
+  balance: number
+}
+
+export type MortgageOperation = {
+  /** 'YYYY-MM-DD' */
+  date: string
+  description: string
+  kind: 'contract' | 'amortization' | 'other'
+  /** For an extra payment: whether it shortened the term or lowered the installment */
+  reduces: 'term' | 'installment' | null
+  value: number
+  proRataInterest: number | null
+  monetaryUpdate: number | null
+  beforeInstallment: number | null
+}
+
+export type MortgageTerms = {
+  creditType: string | null
+  portfolio: string | null
+  amortizationSystem: string | null
+  paymentMethod: string | null
+  /** Months */
+  totalTerm: number
+  /** Months */
+  remainingTerm: number
+  /** Percentages */
+  monthlyRate: number | null
+  annualRate: number | null
+  effectiveAnnualRate: number | null
+  lastInstallmentValue: number | null
+  /** 'YYYY-MM-DD' */
+  lastInstallmentDate: string | null
+}
+
+/** The mortgage as the last uploaded bank statement says */
+export type Mortgage = {
+  /** When the bank issued the statement: 'YYYY-MM-DDTHH:mm:ss' */
+  issuedAt: string
+  /** When it was uploaded, ISO */
+  importedAt: string
+  terms: MortgageTerms
+  operations: MortgageOperation[]
+  installments: MortgageInstallment[]
+}
