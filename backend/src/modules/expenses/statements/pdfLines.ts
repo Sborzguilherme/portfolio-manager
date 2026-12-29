@@ -44,9 +44,12 @@ export async function readPdfLines(data: Uint8Array): Promise<Line[][]> {
   return pages;
 }
 
-const MONEY_PATTERN = /^(-)?\s?R\$\s?([\d.]+,\d{2})$/;
+const MONEY_PATTERN = /^(-|\(-\))?\s?R\$\s?([\d.]+,\d{2})$/;
 
-/** "R$ 1.234,56" -> 1234.56, "-R$ 10,00" / "- R$ 10,00" -> -10. Null when the text isn't an amount. */
+/**
+ * "R$ 1.234,56" -> 1234.56; "-R$ 10,00", "- R$ 10,00" and "(-) R$ 10,00" -> -10.
+ * Null when the text isn't an amount.
+ */
 export function parseMoney(text: string): number | null {
   const match = text.match(MONEY_PATTERN);
   if (!match) return null;

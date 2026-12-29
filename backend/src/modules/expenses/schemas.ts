@@ -98,6 +98,12 @@ export const statementRowSchema = z
     value: z.number().positive(),
     type: expenseTypeSchema,
     installments: installmentsSchema.nullable(),
+    /** An installment paid ahead of its month: what it would have cost */
+    prepaid: z
+      .object({ fullValue: z.number().positive() })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict();
 

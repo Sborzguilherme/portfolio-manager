@@ -18,6 +18,11 @@ export type StatementRow = {
   category: string;
   installments: Installments | null;
   flag: StatementRowFlag | null;
+  /**
+   * Set on an installment paid ahead of its month, which comes discounted: `fullValue` is
+   * what it would have cost. It pays off the purchase's last installment.
+   */
+  prepaid?: { fullValue: number } | null;
 };
 
 export type StatementSource = 'btg-card' | 'btg-account' | 'revolut-card' | 'itau-account';

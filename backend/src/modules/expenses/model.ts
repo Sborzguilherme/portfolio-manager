@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb';
 import { getDbClient } from '../../db';
 import * as CategoriesModel from './categories/model';
 import { purchaseKey, sourceDescription } from './dto';
+import { normalize } from './statements/pdfLines';
 import {
   UpdateExpense,
   Expense,
@@ -328,47 +329,68 @@ type DuplicateCandidate = Pick<Expense, 'date' | 'description' | 'value' | 'type
   originalDescription?: string;
 };
 
+// Installments of one purchase can differ by a few cents of rounding between statements
+const INSTALLMENT_VALUE_TOLERANCE = 0.1;
+
+const cents = (value: number) => Math.round(value * 100);
+
+/** Rows saved before the type field existed are expenses */
+const typeOf = (row: Pick<Expense, 'type'>) => row.type ?? 'expense';
+
 /**
- * Rows count as the same expense when date, description, value and type all match.
- * Installments match on description, installment number and month instead: an installment
- * saved ahead of time (see withRemainingInstallments) can differ from the one on next
- * month's statement by its day or by a cent of rounding.
+ * Same date, description (ignoring case and accents), value and type. A saved row is keyed by
+ * the description it was first saved with, so a statement still finds it after it's renamed.
  */
-function duplicateKey(row: DuplicateCandidate) {
-  const { date, value, type, installments } = row;
-  // Rows renamed since they were imported still match the statement's text
-  const description = sourceDescription(row);
-  if (installments) {
-    const { current, total } = installments;
-    const month = moment(date).format('YYYY-MM');
-    return ['installment', month, description, `${current}/${total}`, type ?? 'expense'].join('|');
-  }
-  return [date.toISOString(), description, Math.round(value * 100), type ?? 'expense'].join('|');
+function expenseKey(row: DuplicateCandidate) {
+  const { date, value, type } = row;
+  return [date.toISOString(), normalize(sourceDescription(row)), cents(value), type ?? 'expense'].join('|');
+}
+
+/** Whether two rows have a description in common: the current or the first one */
+function sameDescription(
+  a: Pick<Expense, 'description' | 'originalDescription'>,
+  b: Pick<Expense, 'description' | 'originalDescription'>,
+) {
+  const names = (row: typeof a) =>
+    [row.description, row.originalDescription].filter(Boolean).map((name) => normalize(name!));
+  const other = names(b);
+  return names(a).some((name) => other.includes(name));
+}
+
+/**
+ * Whether two installments are the same one: same month, installment count and type, and the
+ * same description (ignoring case and accents) or, when renamed, the same value give or take
+ * a few cents. The installment number is left out: a card can charge installments out of
+ * order, and the app numbers them in the order they're paid (see revolutCard.ts).
+ */
+function sameInstallment(a: DuplicateCandidate, b: DuplicateCandidate, byDescription: boolean) {
+  if (!a.installments || !b.installments) return false;
+  if (a.installments.total !== b.installments.total || typeOf(a) !== typeOf(b)) return false;
+  if (moment.utc(a.date).format('YYYY-MM') !== moment.utc(b.date).format('YYYY-MM')) return false;
+  return byDescription
+    ? sameDescription(a, b)
+    : Math.abs(a.value - b.value) <= INSTALLMENT_VALUE_TOLERANCE;
 }
 
 /**
  * Which rows already exist in the database, by counting: if a row appears 3 times in the
  * batch and twice in the database, the first 2 are duplicates and the 3rd is new. This keeps
  * re-imports from adding anything while still saving real repeats, e.g. two identical rides
- * on the same day. Returns one flag per row, in order.
+ * on the same day. Descriptions are compared ignoring case and accents, and installments as
+ * sameInstallment says, so an installment saved ahead of time is found even if it was
+ * renamed, or its day or a cent of rounding differs. Returns one flag per row, in order.
  */
 export async function findDuplicates(rows: DuplicateCandidate[]): Promise<boolean[]> {
   if (rows.length === 0) return [];
 
-  const descriptions = [...new Set(rows.map(sourceDescription))];
   // Whole months, so installments saved on another day of the month are found too
   const times = rows.map((row) => row.date.getTime());
   const existing = (await ExpenseColletction.find(
     {
       date: {
-        $gte: moment(Math.min(...times))
-          .startOf('month')
-          .toDate(),
-        $lte: moment(Math.max(...times))
-          .endOf('month')
-          .toDate(),
+        $gte: moment.utc(Math.min(...times)).startOf('month').toDate(),
+        $lte: moment.utc(Math.max(...times)).endOf('month').toDate(),
       },
-      $or: [{ originalDescription: { $in: descriptions } }, { description: { $in: descriptions } }],
     },
     {
       projection: {
@@ -383,18 +405,58 @@ export async function findDuplicates(rows: DuplicateCandidate[]): Promise<boolea
   ).toArray()) as unknown as DuplicateCandidate[];
 
   const remaining = new Map<string, number>();
-  for (const expense of existing) {
-    const key = duplicateKey(expense);
+  for (const expense of existing.filter((e) => !e.installments)) {
+    const key = expenseKey(expense);
     remaining.set(key, (remaining.get(key) ?? 0) + 1);
   }
 
-  return rows.map((row) => {
-    const key = duplicateKey(row);
+  const duplicates = rows.map((row) => {
+    if (row.installments) return false;
+    const key = expenseKey(row);
     const count = remaining.get(key) ?? 0;
     if (count === 0) return false;
     remaining.set(key, count - 1);
     return true;
   });
+
+  // Each saved installment matches one row: first by description, then renamed ones by value
+  const unmatched = existing.filter((e) => e.installments);
+  for (const byDescription of [true, false]) {
+    rows.forEach((row, index) => {
+      if (!row.installments || duplicates[index]) return;
+      const match = unmatched.findIndex((saved) => sameInstallment(row, saved, byDescription));
+      if (match < 0) return;
+      unmatched.splice(match, 1);
+      duplicates[index] = true;
+    });
+  }
+  return duplicates;
+}
+
+/**
+ * The installments of a purchase dated after `after`, latest first: those with the same
+ * installment count and type, and the same description (ignoring case and accents) or a value
+ * within a few cents of `value`.
+ */
+export async function findLaterInstallments(
+  purchase: Pick<Expense, 'description' | 'originalDescription' | 'value' | 'type'> & {
+    total: number;
+  },
+  after: Date,
+): Promise<Expense[]> {
+  const later = (await ExpenseColletction.find({
+    'installments.total': purchase.total,
+    date: { $gt: after },
+  })
+    .sort({ date: -1 })
+    .toArray()) as unknown as Expense[];
+
+  return later.filter(
+    (saved) =>
+      typeOf(saved) === typeOf(purchase) &&
+      (sameDescription(saved, purchase) ||
+        Math.abs(saved.value - purchase.value) <= INSTALLMENT_VALUE_TOLERANCE),
+  );
 }
 
 /** For each description, the category of its most recent expense: to pre-fill imports. */

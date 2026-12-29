@@ -174,6 +174,8 @@ export type StatementPreviewRow = {
   category: string
   installments: Installments | null
   flag: StatementRowFlag | null
+  /** An installment paid ahead of its month, discounted: what it would have cost */
+  prepaid?: { fullValue: number } | null
   /** Already saved by an earlier import */
   duplicate: boolean
   /** Whether the row starts checked */
@@ -192,7 +194,7 @@ export type StatementPreview = {
 /** A reviewed row sent to POST /expense/import/statement */
 export type StatementImportRow = Pick<
   StatementPreviewRow,
-  'date' | 'description' | 'category' | 'value' | 'type' | 'installments'
+  'date' | 'description' | 'category' | 'value' | 'type' | 'installments' | 'prepaid'
 >
 
 export type StatementImportResult = {
@@ -200,4 +202,6 @@ export type StatementImportResult = {
   inserted: number
   /** Later installments of imported purchases, saved ahead in the following months */
   upcomingInstallments: number
+  /** Installments saved ahead earlier and removed because they were paid in advance */
+  prepaidRemoved: number
 }

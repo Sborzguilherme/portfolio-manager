@@ -63,6 +63,11 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 const upcomingNote = (count: number) =>
   count ? ` ${plural(count, 'future installment')} added to the following months.` : ''
 
+const prepaidNote = (count: number) =>
+  count
+    ? ` ${plural(count, 'later installment')} removed because ${count === 1 ? 'it was' : 'they were'} paid in advance.`
+    : ''
+
 async function onImportCsv(csv: File) {
   const result = await importCsv.mutateAsync(csv)
   outcome.value = {
@@ -110,21 +115,24 @@ async function onConfirm() {
   outcome.value = null
   try {
     const result = await confirmStatement.mutateAsync(
-      selectedRows.value.map(({ date, description, category, value, type, installments }) => ({
-        date,
-        description: description.trim(),
-        category,
-        value,
-        type,
-        installments,
-      })),
+      selectedRows.value.map(
+        ({ date, description, category, value, type, installments, prepaid }) => ({
+          date,
+          description: description.trim(),
+          category,
+          value,
+          type,
+          installments,
+          prepaid: prepaid ?? null,
+        }),
+      ),
     )
     step.value = 'pick'
     fileList.value = []
     outcome.value = {
       type: 'success',
       title: 'Import finished',
-      text: `${plural(result.inserted, 'row')} imported from ${preview.value?.label ?? 'the statement'}.${upcomingNote(result.upcomingInstallments)}`,
+      text: `${plural(result.inserted, 'row')} imported from ${preview.value?.label ?? 'the statement'}.${upcomingNote(result.upcomingInstallments)}${prepaidNote(result.prepaidRemoved)}`,
     }
   } catch (e) {
     outcome.value = { type: 'error', title: 'Import failed', text: errorMessage(e) }

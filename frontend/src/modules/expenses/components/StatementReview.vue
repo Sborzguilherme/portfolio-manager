@@ -129,6 +129,15 @@ const columns = computed<DataTableColumns<ReviewRow>>(() => [
           h(NTag, { size: 'small', bordered: false }, { default: () => 'Already imported' }),
         )
       }
+      if (row.prepaid) {
+        tags.push(
+          h(
+            NTag,
+            { size: 'small', bordered: false, type: 'info' },
+            { default: () => 'Paid in advance' },
+          ),
+        )
+      }
       if (row.flag) {
         tags.push(
           h(

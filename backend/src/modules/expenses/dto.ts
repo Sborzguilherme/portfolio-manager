@@ -13,6 +13,7 @@ import {
 } from './types';
 import { fromDateToString, fromStringToDate } from '../../utils';
 import { DATE_FORMAT } from '../../constants';
+import { normalize } from './statements/pdfLines';
 
 export function getExpenseQueryFromDto(expenseQueryDto: GetExpensesQueryDto): GetExpensesQuery {
   const { startDate, endDate, category, type, pageNumber, pageSize } = expenseQueryDto;
@@ -103,31 +104,55 @@ export function purchaseKey(
   return [sourceDescription(expense), total, expense.type ?? 'expense', firstMonth].join('|');
 }
 
-/**
- * The later installments of the imported ones, to save ahead in the months after.
- * A batch can hold several installments of one purchase (e.g. a CSV with 2/3 and 3/3):
- * only the latest one is continued. Purchases are told apart by description, installment
- * count, type and the month of their first installment.
- */
-export function upcomingInstallments(expenses: CreateExpense[]): CreateExpense[] {
-  const latestByPurchase = new Map<string, number>();
+/** An imported row, with what a prepaid installment would have cost (see StatementRow) */
+export type ImportedExpense = CreateExpense & { prepaid?: { fullValue: number } | null };
 
-  const withInstallments = expenses.filter((expense) => expense.installments);
-  for (const expense of withInstallments) {
+/**
+ * For each purchase in installments among the imported rows, the installment to continue
+ * from: its latest one, with the value of a regular installment. A batch can hold several
+ * installments of one purchase (e.g. a CSV with 2/3 and 3/3): only the latest one is
+ * continued. Purchases are told apart by description, installment count, type and the month
+ * of their first installment. Prepaid installments are charged in the same month as one of
+ * their purchase's regular ones and count towards its latest number, but a purchase with
+ * only prepaid ones isn't continued: its later installments were saved by an earlier import.
+ * A prepaid row belongs to the purchase with the same description (ignoring case and accents)
+ * or, if renamed in the review, whose installment value is its full value.
+ */
+export function installmentsToContinue(expenses: ImportedExpense[]): CreateExpense[] {
+  const regular = expenses.filter((expense) => expense.installments && !expense.prepaid);
+  const prepaid = expenses.filter((expense) => expense.installments && expense.prepaid);
+
+  const latestByPurchase = new Map<string, CreateExpense>();
+  for (const expense of regular) {
     const key = purchaseKey({ ...expense, installments: expense.installments! });
-    latestByPurchase.set(
-      key,
-      Math.max(latestByPurchase.get(key) ?? 0, expense.installments!.current),
-    );
+    const latest = latestByPurchase.get(key);
+    if (!latest || expense.installments!.current > latest.installments!.current) {
+      latestByPurchase.set(key, expense);
+    }
   }
 
-  return withInstallments
-    .filter(
-      (expense) =>
-        expense.installments!.current ===
-        latestByPurchase.get(purchaseKey({ ...expense, installments: expense.installments! })),
-    )
-    .flatMap((expense) => withRemainingInstallments(expense).slice(1));
+  return [...latestByPurchase.values()].map((latest) => {
+    const { total } = latest.installments!;
+    const current = prepaid
+      .filter((p) => isPrepaidOf(p, latest))
+      .reduce((max, p) => Math.max(max, p.installments!.current), latest.installments!.current);
+    return { ...latest, installments: { current, total } };
+  });
+}
+
+/**
+ * Whether a prepaid installment belongs to the purchase of a regular one charged with it: same
+ * installment count, type and month, and the same description (ignoring case and accents) or,
+ * if one was renamed in the review, an installment value equal to the prepaid one's full value.
+ */
+export function isPrepaidOf(prepaid: ImportedExpense, regular: CreateExpense): boolean {
+  return (
+    (prepaid.type ?? 'expense') === (regular.type ?? 'expense') &&
+    prepaid.installments!.total === regular.installments!.total &&
+    moment(prepaid.date).format('YYYY-MM') === moment(regular.date).format('YYYY-MM') &&
+    (normalize(prepaid.description) === normalize(regular.description) ||
+      Math.abs(prepaid.prepaid!.fullValue - regular.value) <= 0.1)
+  );
 }
 
 export function updateExpenseFromDto(expenseDto: UpdateExpenseDto): UpdateExpense {
