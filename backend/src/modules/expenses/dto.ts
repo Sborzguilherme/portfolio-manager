@@ -52,7 +52,7 @@ export function createExpenseFromDto(dto: CreateExpenseDto): CreateExpense[] {
 export function withRemainingInstallments(expense: CreateExpense): CreateExpense[] {
   const expenses = [expense];
   // Leave out the _id that insertMany adds to an expense once it is saved
-  const { category, description, value, type, installments } = expense;
+  const { category, description, value, type, installments, hidden } = expense;
   if (!installments) return expenses;
 
   for (let current = installments.current + 1; current <= installments.total; current++) {
@@ -61,6 +61,8 @@ export function withRemainingInstallments(expense: CreateExpense): CreateExpense
       description,
       value,
       type,
+      // A hidden purchase stays hidden in every month
+      ...(hidden ? { hidden } : {}),
       date: moment(expense.date)
         .add(current - installments.current, 'month')
         .toDate(),
@@ -138,5 +140,6 @@ export function fromExpenseToDto(expense: Expense): ExpenseDto {
     date: fromDateToString(expense.date),
     // Rows saved before the type field existed are expenses
     type: expense.type ?? 'expense',
+    hidden: expense.hidden ?? false,
   };
 }

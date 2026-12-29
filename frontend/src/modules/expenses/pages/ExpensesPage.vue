@@ -8,7 +8,7 @@ import ExpenseFormDialog from '../components/ExpenseFormDialog.vue'
 import ExpensesTable from '../components/ExpensesTable.vue'
 import ImportModal from '../components/ImportModal.vue'
 import { defaultFilters, toListParams } from '../filters'
-import { useDeleteExpense, useExpenseList } from '../queries'
+import { useDeleteExpense, useExpenseList, useUpdateExpense } from '../queries'
 import type { Expense, ExpenseFilterState } from '../types'
 
 const message = useMessage()
@@ -44,6 +44,22 @@ async function onDelete(expense: Expense) {
     message.error(`Could not delete "${expense.description}"`)
   } finally {
     deletingId.value = null
+  }
+}
+
+const updateExpense = useUpdateExpense()
+
+async function onToggleHidden(expense: Expense) {
+  const hidden = !expense.hidden
+  try {
+    await updateExpense.mutateAsync({ id: expense._id, input: { hidden } })
+    message.success(
+      hidden
+        ? `"${expense.description}" is hidden from the summary`
+        : `"${expense.description}" is back in the summary`,
+    )
+  } catch {
+    message.error(`Could not update "${expense.description}"`)
   }
 }
 
@@ -112,6 +128,7 @@ function onSaved(date: string) {
       @update:page-size="setPageSize"
       @edit="onEdit"
       @delete="onDelete"
+      @toggle-hidden="onToggleHidden"
     />
   </NCard>
 

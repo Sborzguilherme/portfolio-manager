@@ -16,6 +16,8 @@ export type Expense = {
   date: string
   installments: Installments | null
   type: ExpenseType
+  /** Recorded but left out of the summary, e.g. an outlier */
+  hidden: boolean
 }
 
 export type ExpenseList = {
@@ -46,6 +48,8 @@ export type CreateExpenseInput = {
   installments?: number
   /** Money out or in; defaults to 'expense' */
   type?: ExpenseType
+  /** Left out of the summary; defaults to false */
+  hidden?: boolean
 }
 
 /** Body of PATCH /expense/:id */

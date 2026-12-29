@@ -6,10 +6,11 @@ import {
   NIcon,
   NPopconfirm,
   NText,
+  NTooltip,
   type DataTableColumns,
   type PaginationProps,
 } from 'naive-ui'
-import { CreateOutline, TrashOutline } from '@vicons/ionicons5'
+import { CreateOutline, EyeOffOutline, EyeOutline, TrashOutline } from '@vicons/ionicons5'
 import { formatCurrency, formatDate } from '@/lib/format'
 import CategoryLabel from './CategoryLabel.vue'
 import type { Expense } from '../types'
@@ -29,6 +30,8 @@ const emit = defineEmits<{
   'update:pageSize': [pageSize: number]
   edit: [expense: Expense]
   delete: [expense: Expense]
+  /** Show or hide the expense in the summary */
+  toggleHidden: [expense: Expense]
 }>()
 
 const icon = (component: typeof CreateOutline) => () =>
@@ -36,7 +39,26 @@ const icon = (component: typeof CreateOutline) => () =>
 
 const columns: DataTableColumns<Expense> = [
   { title: 'Date', key: 'date', width: 124, render: (row) => formatDate(row.date) },
-  { title: 'Description', key: 'description', ellipsis: { tooltip: true } },
+  {
+    title: 'Description',
+    key: 'description',
+    ellipsis: { tooltip: true },
+    render: (row) =>
+      row.hidden
+        ? h('span', { class: 'hidden-description' }, [
+            h(
+              NTooltip,
+              {},
+              {
+                trigger: () =>
+                  h(NIcon, { size: 15, class: 'hidden-icon' }, { default: () => h(EyeOffOutline) }),
+                default: () => 'Hidden from the summary',
+              },
+            ),
+            row.description,
+          ])
+        : row.description,
+  },
   {
     title: 'Category',
     key: 'category',
@@ -65,10 +87,18 @@ const columns: DataTableColumns<Expense> = [
   {
     title: '',
     key: 'actions',
-    width: 100,
+    width: 132,
     align: 'right',
     render: (row) =>
       h('div', { class: 'row-actions' }, [
+        h(NButton, {
+          size: 'small',
+          quaternary: true,
+          circle: true,
+          title: row.hidden ? 'Show in the summary' : 'Hide from the summary',
+          onClick: () => emit('toggleHidden', row),
+          renderIcon: icon(row.hidden ? EyeOutline : EyeOffOutline),
+        }),
         h(NButton, {
           size: 'small',
           quaternary: true,
@@ -120,6 +150,7 @@ const pagination = computed<PaginationProps>(() => ({
     :loading="loading"
     :pagination="pagination"
     :row-key="(row: Expense) => row._id"
+    :row-class-name="(row: Expense) => (row.hidden ? 'hidden-row' : '')"
     :bordered="false"
     @update:page="emit('update:page', $event)"
     @update:page-size="emit('update:pageSize', $event)"
@@ -132,5 +163,20 @@ const pagination = computed<PaginationProps>(() => ({
 :deep(.row-actions) {
   display: inline-flex;
   gap: 0.25rem;
+}
+
+/* Hidden rows recede, but their actions stay fully visible */
+:deep(.hidden-row td:not(:last-child)) {
+  opacity: 0.55;
+}
+
+:deep(.hidden-description) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+:deep(.hidden-icon) {
+  flex: none;
 }
 </style>

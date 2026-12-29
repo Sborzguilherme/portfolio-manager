@@ -29,6 +29,8 @@ export type Expense = {
   installments: Installments | null;
   /** Money out ('expense') or in ('income'). Values are always positive. */
   type: ExpenseType;
+  /** Recorded but left out of the summary, e.g. an outlier. Missing means false. */
+  hidden?: boolean;
 };
 
 export type ExpenseDto = {
@@ -39,6 +41,7 @@ export type ExpenseDto = {
   date: string;
   installments: Installments | null;
   type: ExpenseType;
+  hidden: boolean;
 };
 
 export type CreateExpense = Omit<Expense, '_id'>;
@@ -49,6 +52,7 @@ export type UpdateExpense = {
   date?: Date;
   installments?: Installments | null;
   type?: ExpenseType;
+  hidden?: boolean;
 };
 export type GetExpensesQuery = {
   startDate?: Date;

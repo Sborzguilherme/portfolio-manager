@@ -20,6 +20,8 @@ export const createExpenseBodySchema = z
     installments: z.number().int().positive().optional().nullable(),
     /** Defaults to 'expense' */
     type: expenseTypeSchema.optional(),
+    /** Left out of the summary; defaults to false */
+    hidden: z.boolean().optional(),
   })
   .strict();
 
@@ -40,6 +42,7 @@ export const updateExpenseBodySchema = z
       })
       .optional(),
     type: expenseTypeSchema.optional(),
+    hidden: z.boolean().optional(),
   })
   .strict();
 

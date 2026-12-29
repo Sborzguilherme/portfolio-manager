@@ -100,6 +100,7 @@ export async function find({
             value: '$value',
             installments: '$installments',
             type: '$type',
+            hidden: '$hidden',
           },
         },
         total: {
@@ -193,7 +194,7 @@ type MonthFlowGroup = {
 /**
  * Totals per month and per category for one calendar year. Spending (`total`, `categories`)
  * leaves out income and the investment categories; those are summed separately as `income`
- * and `invested`.
+ * and `invested`. Hidden expenses are left out of everything.
  */
 export async function summary(year: number): Promise<ExpenseSummary> {
   const investmentCategories = await CategoriesModel.investmentNames();
@@ -202,7 +203,14 @@ export async function summary(year: number): Promise<ExpenseSummary> {
 
   const [groups, flows] = await Promise.all([
     ExpenseColletction.aggregate([
-      { $match: { date, type: { $ne: 'income' }, category: { $nin: investmentCategories } } },
+      {
+        $match: {
+          date,
+          hidden: { $ne: true },
+          type: { $ne: 'income' },
+          category: { $nin: investmentCategories },
+        },
+      },
       {
         $group: {
           _id: { month: { $month: '$date' }, category: '$category' },
@@ -212,7 +220,13 @@ export async function summary(year: number): Promise<ExpenseSummary> {
       },
     ]).toArray() as Promise<MonthCategoryGroup[]>,
     ExpenseColletction.aggregate([
-      { $match: { date, $or: [{ type: 'income' }, { category: { $in: investmentCategories } }] } },
+      {
+        $match: {
+          date,
+          hidden: { $ne: true },
+          $or: [{ type: 'income' }, { category: { $in: investmentCategories } }],
+        },
+      },
       {
         $group: {
           _id: { month: { $month: '$date' }, isIncome: { $eq: ['$type', 'income'] } },

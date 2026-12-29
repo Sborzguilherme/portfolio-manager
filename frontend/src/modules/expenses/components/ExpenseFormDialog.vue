@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import {
   NButton,
+  NCheckbox,
   NDatePicker,
   NForm,
   NFormItem,
@@ -45,6 +46,8 @@ type FormModel = {
   description: string
   value: number | null
   installments: number
+  /** Left out of the summary */
+  hidden: boolean
 }
 
 function pad(n: number): string {
@@ -70,6 +73,7 @@ function emptyModel(): FormModel {
     description: '',
     value: null,
     installments: 1,
+    hidden: false,
   }
 }
 
@@ -116,6 +120,7 @@ watch(show, (open) => {
         description: e.description,
         value: e.value,
         installments: 1,
+        hidden: e.hidden,
       }
     : emptyModel()
   formRef.value?.restoreValidation()
@@ -180,6 +185,7 @@ async function save() {
     description: m.description.trim(),
     value: m.value as number,
     type: m.type,
+    hidden: m.hidden,
   }
   const noun = m.type === 'income' ? 'income' : 'expense'
 
@@ -288,6 +294,13 @@ async function save() {
         {{ installmentsTotal }}
       </p>
 
+      <NCheckbox v-model:checked="model.hidden" class="hidden-option">
+        Leave out of the summary
+      </NCheckbox>
+      <p class="hint">
+        For outliers you want recorded but not counted in the summary's totals and charts.
+      </p>
+
       <!-- Lets Enter submit the form -->
       <button type="submit" hidden />
     </NForm>
@@ -332,6 +345,15 @@ async function save() {
 .hint {
   margin: -0.5rem 0 0;
   opacity: 0.7;
+}
+
+.hidden-option {
+  margin-top: 0.75rem;
+}
+
+.hidden-option + .hint {
+  margin: 0.25rem 0 0 1.6rem;
+  font-size: 0.85rem;
 }
 
 .footer {
