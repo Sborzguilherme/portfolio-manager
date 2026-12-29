@@ -37,7 +37,7 @@ const shownMonth = computed(() => {
 </script>
 
 <template>
-  <PageHeader title="Debts" subtitle="What's still left to pay" />
+  <PageHeader title="Installments" subtitle="Card purchases still being paid" />
 
   <NAlert v-if="isError" type="error" title="Could not load the installments">
     <div class="error-body">
