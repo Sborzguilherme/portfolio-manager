@@ -326,3 +326,10 @@ export async function latestCategoryByDescription(
 
   return new Map(groups.map((group) => [group._id, group.category]));
 }
+
+/** Every installment of a purchase (money out), oldest first */
+export async function findInstallments(): Promise<Expense[]> {
+  return ExpenseColletction.find({ installments: { $ne: null }, type: { $ne: 'income' } })
+    .sort({ date: 1 })
+    .toArray() as unknown as Promise<Expense[]>;
+}

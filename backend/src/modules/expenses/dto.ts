@@ -6,6 +6,7 @@ import {
   ExpenseDto,
   GetExpensesQuery,
   GetExpensesQueryDto,
+  Installments,
   UpdateExpense,
   UpdateExpenseDto,
 } from './types';
@@ -71,6 +72,21 @@ export function withRemainingInstallments(expense: CreateExpense): CreateExpense
 }
 
 /**
+ * Identifies the purchase an installment belongs to: same description, installment count,
+ * type and month of the first installment.
+ */
+export function purchaseKey(
+  expense: Pick<CreateExpense, 'date' | 'description' | 'type'> & { installments: Installments },
+) {
+  const { current, total } = expense.installments;
+  const firstMonth = moment(expense.date)
+    .subtract(current - 1, 'month')
+    .format('YYYY-MM');
+  // Rows saved before the type field existed are expenses
+  return [expense.description, total, expense.type ?? 'expense', firstMonth].join('|');
+}
+
+/**
  * The later installments of the imported ones, to save ahead in the months after.
  * A batch can hold several installments of one purchase (e.g. a CSV with 2/3 and 3/3):
  * only the latest one is continued. Purchases are told apart by description, installment
@@ -78,17 +94,10 @@ export function withRemainingInstallments(expense: CreateExpense): CreateExpense
  */
 export function upcomingInstallments(expenses: CreateExpense[]): CreateExpense[] {
   const latestByPurchase = new Map<string, number>();
-  const purchaseKey = (expense: CreateExpense) => {
-    const { current, total } = expense.installments!;
-    const firstMonth = moment(expense.date)
-      .subtract(current - 1, 'month')
-      .format('YYYY-MM');
-    return [expense.description, total, expense.type, firstMonth].join('|');
-  };
 
   const withInstallments = expenses.filter((expense) => expense.installments);
   for (const expense of withInstallments) {
-    const key = purchaseKey(expense);
+    const key = purchaseKey({ ...expense, installments: expense.installments! });
     latestByPurchase.set(
       key,
       Math.max(latestByPurchase.get(key) ?? 0, expense.installments!.current),
@@ -97,7 +106,9 @@ export function upcomingInstallments(expenses: CreateExpense[]): CreateExpense[]
 
   return withInstallments
     .filter(
-      (expense) => expense.installments!.current === latestByPurchase.get(purchaseKey(expense)),
+      (expense) =>
+        expense.installments!.current ===
+        latestByPurchase.get(purchaseKey({ ...expense, installments: expense.installments! })),
     )
     .flatMap((expense) => withRemainingInstallments(expense).slice(1));
 }
