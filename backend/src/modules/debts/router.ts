@@ -1,6 +1,15 @@
 import { Router } from 'express';
 import * as debtsController from './controller';
-import { pdfUploadMiddleware } from '../../middlewares';
+import * as contractsController from './contracts/controller';
+import {
+  createContractSchema,
+  createPaymentSchema,
+  deleteContractSchema,
+  deletePaymentSchema,
+  updateContractSchema,
+  updatePaymentSchema,
+} from './contracts/schemas';
+import { pdfUploadMiddleware, validate } from '../../middlewares';
 
 const router = Router();
 
@@ -13,6 +22,35 @@ router.post(
   '/debt/mortgage/statement',
   pdfUploadMiddleware.single('statement'),
   debtsController.uploadMortgageStatement,
+);
+
+// Signed contracts paid in part; each payment is also recorded as an expense
+router.get('/debt/contracts', contractsController.getContracts);
+router.post('/debt/contracts', validate(createContractSchema), contractsController.createContract);
+router.patch(
+  '/debt/contracts/:id',
+  validate(updateContractSchema),
+  contractsController.updateContract,
+);
+router.delete(
+  '/debt/contracts/:id',
+  validate(deleteContractSchema),
+  contractsController.deleteContract,
+);
+router.post(
+  '/debt/contracts/:id/payments',
+  validate(createPaymentSchema),
+  contractsController.createPayment,
+);
+router.patch(
+  '/debt/contracts/:id/payments/:paymentId',
+  validate(updatePaymentSchema),
+  contractsController.updatePayment,
+);
+router.delete(
+  '/debt/contracts/:id/payments/:paymentId',
+  validate(deletePaymentSchema),
+  contractsController.deletePayment,
 );
 
 export default router;

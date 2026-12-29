@@ -53,6 +53,7 @@ export const navRoutes: NavRoute[] = [
       children: [
         { name: 'debts', title: 'Installments' },
         { name: 'debts-mortgage', title: 'Mortgage' },
+        { name: 'debts-contracts', title: 'Contracts' },
       ],
     },
   },
@@ -79,6 +80,12 @@ const router = createRouter({
       name: 'debts-mortgage',
       component: () => import('@/modules/debts/pages/MortgagePage.vue'),
       meta: { title: 'Mortgage' },
+    },
+    {
+      path: '/debts/contracts',
+      name: 'debts-contracts',
+      component: () => import('@/modules/debts/pages/ContractsPage.vue'),
+      meta: { title: 'Contracts' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

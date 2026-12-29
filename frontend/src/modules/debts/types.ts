@@ -112,3 +112,48 @@ export type Mortgage = {
   operations: MortgageOperation[]
   installments: MortgageInstallment[]
 }
+
+/** Money paid toward a contract */
+export type ContractPayment = {
+  _id: string
+  /** 'YYYY-MM-DD' */
+  date: string
+  amount: number
+  note: string
+  /** The expense transaction recorded for it; null when it wasn't recorded here */
+  expenseId: string | null
+}
+
+/** A signed contract, paid in part, with the rest owed when the work is done */
+export type Contract = {
+  _id: string
+  name: string
+  counterparty: string
+  /** 'YYYY-MM-DD' */
+  signedAt: string | null
+  total: number
+  /** 'YYYY-MM-DD', when the rest is expected to be paid */
+  expectedBy: string | null
+  /** Expense category of the payments' transactions */
+  category: string
+  notes: string
+  /** Oldest first */
+  payments: ContractPayment[]
+  /** Sum of the payments */
+  paid: number
+  /** What's left of the total */
+  remaining: number
+}
+
+export type ContractInput = Pick<
+  Contract,
+  'name' | 'counterparty' | 'signedAt' | 'total' | 'expectedBy' | 'category' | 'notes'
+>
+
+export type PaymentInput = {
+  date: string
+  amount: number
+  note?: string
+  /** Also create an expense transaction; defaults to true */
+  recordExpense?: boolean
+}
