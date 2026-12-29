@@ -20,7 +20,7 @@ export type StatementRow = {
   flag: StatementRowFlag | null;
 };
 
-export type StatementSource = 'btg-card' | 'btg-account' | 'revolut-card';
+export type StatementSource = 'btg-card' | 'btg-account' | 'revolut-card' | 'itau-account';
 
 export type ParsedStatement = {
   source: StatementSource;

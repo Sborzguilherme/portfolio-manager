@@ -146,11 +146,11 @@ const done = computed(() => step.value === 'pick' && outcome.value?.type === 'su
   >
     <template v-if="step === 'pick'">
       <NP depth="3" class="hint">
-        A <NText strong>PDF statement</NText> (BTG Pactual card or checking account, or Revolut
-        card), which you review before anything is saved, or a <NText strong>CSV</NText> with the
-        columns <NText code>Data</NText>, <NText code>Categoria</NText>,
-        <NText code>Descricao</NText> and <NText code>Valor</NText>. Rows that were already imported
-        are skipped.
+        A <NText strong>PDF statement</NText> (BTG Pactual card or checking account, Revolut card,
+        or Itaú checking account), which you review before anything is saved, or a
+        <NText strong>CSV</NText> with the columns <NText code>Data</NText>,
+        <NText code>Categoria</NText>, <NText code>Descricao</NText> and <NText code>Valor</NText>.
+        Rows that were already imported are skipped.
       </NP>
 
       <NUpload

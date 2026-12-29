@@ -65,7 +65,13 @@ const FLAG_LABELS: Record<NonNullable<StatementPreviewRow['flag']>, string> = {
 
 const columns = computed<DataTableColumns<ReviewRow>>(() => [
   { type: 'selection' },
-  { title: 'Date', key: 'date', width: 105, render: (row) => formatDate(row.date) },
+  {
+    title: 'Date',
+    key: 'date',
+    width: 115,
+    className: 'nowrap',
+    render: (row) => formatDate(row.date),
+  },
   {
     title: 'Description',
     key: 'description',
@@ -201,6 +207,11 @@ const counts = computed(() => ({
 </template>
 
 <style scoped>
+/* DD-MM-YYYY would otherwise break at its hyphens */
+:deep(.nowrap) {
+  white-space: nowrap;
+}
+
 .summary {
   display: flex;
   flex-wrap: wrap;

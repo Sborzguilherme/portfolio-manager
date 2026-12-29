@@ -172,7 +172,7 @@ export type StatementPreviewRow = {
 }
 
 export type StatementPreview = {
-  source: 'btg-card' | 'btg-account' | 'revolut-card'
+  source: 'btg-card' | 'btg-account' | 'revolut-card' | 'itau-account'
   /** e.g. "BTG card statement, December 2026" */
   label: string
   /** e.g. totals that don't add up */
