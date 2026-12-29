@@ -12,7 +12,7 @@ import IncomeVsOutflowChart from '../components/IncomeVsOutflowChart.vue'
 import { monthCashflow } from '../cashflow'
 import MonthlyTotalsChart from '../components/MonthlyTotalsChart.vue'
 import PeriodPicker from '../components/PeriodPicker.vue'
-import { currentMonth } from '../filters'
+import { currentMonth, monthBounds } from '../filters'
 import { useExpenseSettings, useExpenseSummary } from '../queries'
 
 const route = useRoute()
@@ -181,6 +181,7 @@ function goToTransactions() {
         :total="selected.total"
         :previous="previous?.categories"
         :previous-label="previousLabel"
+        :period="monthBounds(month)"
       />
       <NEmpty v-else description="No expenses in this month">
         <template #extra>

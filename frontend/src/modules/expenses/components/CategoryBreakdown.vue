@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { NIcon } from 'naive-ui'
-import { ArrowDownOutline, ArrowUpOutline } from '@vicons/ionicons5'
+import { ArrowDownOutline, ArrowUpOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 import { formatCurrency } from '@/lib/format'
 import { useCategoryColors } from '../queries'
+import CategoryExpenses from './CategoryExpenses.vue'
 import CategoryLabel from './CategoryLabel.vue'
-import type { CategoryTotal } from '../types'
+import ExpenseFormDialog from './ExpenseFormDialog.vue'
+import type { CategoryTotal, Expense } from '../types'
 
 const props = defineProps<{
   /** Sorted by total, highest first */
@@ -15,6 +17,8 @@ const props = defineProps<{
   previous?: CategoryTotal[]
   /** e.g. "November 2026" */
   previousLabel?: string
+  /** The period the totals cover (yyyy-MM-dd, inclusive): opening a category lists its expenses */
+  period?: [string, string]
 }>()
 
 const { colorOf } = useCategoryColors()
@@ -46,6 +50,29 @@ function changeOf(total: number, before: number | undefined): Change {
   }
 }
 
+// Categories whose expenses are listed below their row; closed again when the period changes
+const open = ref(new Set<string>())
+watch(
+  () => props.period?.join(),
+  () => (open.value = new Set()),
+)
+
+function toggle(category: string) {
+  const next = new Set(open.value)
+  if (next.has(category)) next.delete(category)
+  else next.add(category)
+  open.value = next
+}
+
+// Clicking a listed expense opens it for editing; saving refreshes the totals and the lists
+const editing = ref<Expense | null>(null)
+const editOpen = ref(false)
+
+function edit(expense: Expense) {
+  editing.value = expense
+  editOpen.value = true
+}
+
 const showChange = computed(() => props.previous !== undefined)
 
 // Bars are scaled to the largest category so the ranking is easy to compare.
@@ -63,6 +90,7 @@ const rows = computed(() => {
     color: colorOf(c.category),
     share: props.total > 0 ? percent.format(c.total / props.total) : '—',
     change: changeOf(c.total, before.get(c.category)),
+    expandable: !!props.period && c.count > 0,
   }))
 })
 </script>
@@ -79,14 +107,27 @@ const rows = computed(() => {
         <th v-if="showChange" class="num">vs {{ previousLabel ?? 'previous month' }}</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody v-for="row in rows" :key="row.category">
       <tr
-        v-for="row in rows"
-        :key="row.category"
-        :class="{ gone: row.count === 0 }"
-        :title="`${row.category}: ${formatCurrency(row.total)}`"
+        :class="{ gone: row.count === 0, expandable: row.expandable, open: open.has(row.category) }"
+        :title="
+          row.expandable
+            ? `${open.has(row.category) ? 'Hide' : 'Show'} the ${row.category} expenses`
+            : `${row.category}: ${formatCurrency(row.total)}`
+        "
+        :tabindex="row.expandable ? 0 : undefined"
+        :aria-expanded="row.expandable ? open.has(row.category) : undefined"
+        @click="row.expandable && toggle(row.category)"
+        @keydown.enter.space.prevent="row.expandable && toggle(row.category)"
       >
-        <td class="name"><CategoryLabel :name="row.category" /></td>
+        <td class="name">
+          <span class="name-inner">
+            <NIcon v-if="period" :size="14" class="chevron" :class="{ hidden: !row.expandable }">
+              <ChevronForwardOutline />
+            </NIcon>
+            <CategoryLabel :name="row.category" />
+          </span>
+        </td>
         <td class="bar-cell">
           <div class="track">
             <div class="bar" :style="{ width: row.width, background: row.color }" />
@@ -106,8 +147,19 @@ const rows = computed(() => {
           </span>
         </td>
       </tr>
+      <tr v-if="period && open.has(row.category)" class="details">
+        <td :colspan="showChange ? 6 : 5">
+          <CategoryExpenses
+            :category="row.category"
+            :start-date="period[0]"
+            :end-date="period[1]"
+            @open="edit"
+          />
+        </td>
+      </tr>
     </tbody>
   </table>
+  <ExpenseFormDialog v-model:show="editOpen" :expense="editing" />
 </template>
 
 <style scoped>
@@ -133,15 +185,15 @@ tbody tr {
   border-radius: 10px;
 }
 
-tbody tr:hover td {
+tbody tr:not(.details):hover td {
   background: var(--pm-soft);
 }
 
-tbody tr:hover td:first-child {
+tbody tr:not(.details):hover td:first-child {
   border-radius: 10px 0 0 10px;
 }
 
-tbody tr:hover td:last-child {
+tbody tr:not(.details):hover td:last-child {
   border-radius: 0 10px 10px 0;
 }
 
@@ -153,6 +205,39 @@ tbody tr:hover td:last-child {
 
 .bar-cell {
   width: 40%;
+}
+
+tr.expandable {
+  cursor: pointer;
+}
+
+tr.expandable:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+.name-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.chevron {
+  color: var(--pm-text-muted);
+  transition: transform 0.15s;
+}
+
+.chevron.hidden {
+  visibility: hidden;
+}
+
+tr.open .chevron {
+  transform: rotate(90deg);
+}
+
+.details td {
+  padding-top: 0;
 }
 
 /* Track + fill: the fill is scaled to the largest category */
