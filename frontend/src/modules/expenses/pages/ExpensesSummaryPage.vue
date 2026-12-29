@@ -7,10 +7,13 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency } from '@/lib/format'
 import CategoryBreakdown from '../components/CategoryBreakdown.vue'
+import IncomeOverview from '../components/IncomeOverview.vue'
+import IncomeVsOutflowChart from '../components/IncomeVsOutflowChart.vue'
+import { monthCashflow } from '../cashflow'
 import MonthlyTotalsChart from '../components/MonthlyTotalsChart.vue'
 import PeriodPicker from '../components/PeriodPicker.vue'
 import { currentMonth } from '../filters'
-import { useExpenseSummary } from '../queries'
+import { useExpenseSettings, useExpenseSummary } from '../queries'
 
 const route = useRoute()
 const router = useRouter()
@@ -84,6 +87,12 @@ const changeIcon = computed(() =>
 
 const topCategory = computed(() => selected.value?.categories[0])
 
+const { data: settings } = useExpenseSettings()
+const investmentPercent = computed(() => settings.value?.investmentPercent ?? null)
+const cashflow = computed(() =>
+  selected.value ? monthCashflow(selected.value, investmentPercent.value) : null,
+)
+
 function selectMonth(m: number) {
   monthNumber.value = m
 }
@@ -151,6 +160,19 @@ function goToTransactions() {
       </NCard>
     </div>
 
+    <NCard :bordered="false" :title="`Income and investments · ${selectedLabel}`" class="section">
+      <NSkeleton v-if="isPending" text :repeat="3" />
+      <IncomeOverview
+        v-else-if="cashflow && cashflow.income > 0"
+        :cashflow="cashflow"
+        :investment-percent="investmentPercent"
+      />
+      <NEmpty
+        v-else
+        :description="`No income recorded in ${selectedLabel}. Import your checking account statement to compare it with what went out.`"
+      />
+    </NCard>
+
     <NCard :bordered="false" :title="`By category · ${selectedLabel}`" class="section">
       <NSkeleton v-if="isPending" text :repeat="4" />
       <CategoryBreakdown
@@ -182,6 +204,28 @@ function goToTransactions() {
         @select="selectMonth"
       />
       <p class="hint">Click a month to see its categories.</p>
+    </NCard>
+
+    <NCard
+      v-if="summary && summary.income > 0"
+      :bordered="false"
+      :title="`Income vs spent and invested · ${year}`"
+      class="section"
+    >
+      <template #header-extra>
+        <span class="year-total">
+          {{ formatCurrency(summary.income) }} in · {{ formatCurrency(summary.invested) }} invested
+        </span>
+      </template>
+      <IncomeVsOutflowChart
+        :months="summary.months"
+        :year="year"
+        :selected-month="monthNumber"
+        @select="selectMonth"
+      />
+      <p class="hint">
+        Investment categories count as invested, not spent. Click a month to see it.
+      </p>
     </NCard>
   </template>
 </template>

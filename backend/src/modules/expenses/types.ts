@@ -80,16 +80,24 @@ export type CategoryTotal = {
 export type MonthSummary = {
   /** 1 = January ... 12 = December */
   month: number;
+  /** Spending: expenses outside the investment categories */
   total: number;
   count: number;
+  /** Money in */
+  income: number;
+  /** Expenses in investment categories */
+  invested: number;
   /** Sorted by total, highest first */
   categories: CategoryTotal[];
 };
 
 export type ExpenseSummary = {
   year: number;
+  /** Spending: expenses outside the investment categories */
   total: number;
   count: number;
+  income: number;
+  invested: number;
   /** Always 12 entries, months without expenses have total 0 */
   months: MonthSummary[];
   /** Year totals per category, sorted by total, highest first */

@@ -18,11 +18,14 @@ const updateCategoryBodySchema = z
   .object({
     name: nameSchema.optional(),
     color: colorSchema.optional(),
+    /** Counted as invested instead of spent in the summary */
+    investment: z.boolean().optional(),
   })
   .strict()
-  .refine((body) => body.name !== undefined || body.color !== undefined, {
-    message: 'Send a name and/or a color',
-  });
+  .refine(
+    (body) => body.name !== undefined || body.color !== undefined || body.investment !== undefined,
+    { message: 'Send a name, a color and/or investment' },
+  );
 
 export type CreateCategoryDto = z.infer<typeof createCategoryBodySchema>;
 export type UpdateCategoryDto = z.infer<typeof updateCategoryBodySchema>;

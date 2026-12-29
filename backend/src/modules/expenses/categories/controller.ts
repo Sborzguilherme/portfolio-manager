@@ -27,13 +27,17 @@ export async function createCategory(req: Request, res: Response, next: NextFunc
   }
 }
 
-/** Rename and/or recolor a category; a new name is applied to every expense using it. */
+/**
+ * Rename, recolor and/or mark a category as an investment; a new name is applied to every
+ * expense using it.
+ */
 export async function updateCategory(req: Request, res: Response, next: NextFunction) {
   try {
-    const { name, color } = req.body as UpdateCategoryDto;
+    const { name, color, investment } = req.body as UpdateCategoryDto;
     const category = await CategoriesModel.update(req.params._id, {
       name: name?.trim(),
       color: color?.toLowerCase(),
+      investment,
     });
     if (!category) {
       throw new APIError({ method: updateCategory.name, ...HTTP_ERRORS.NOT_FOUND });

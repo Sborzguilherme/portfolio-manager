@@ -1,6 +1,7 @@
 import moment from 'moment';
 import { ObjectId } from 'mongodb';
 import { getDbClient } from '../../db';
+import * as CategoriesModel from './categories/model';
 import {
   UpdateExpense,
   Expense,
@@ -184,31 +185,57 @@ const roundMoney = (value: number) => Math.round(value * 100) / 100;
 const byTotalDesc = (a: CategoryTotal, b: CategoryTotal) =>
   b.total - a.total || a.category.localeCompare(b.category);
 
-/** Spending totals per month and per category for one calendar year (income is left out). */
+type MonthFlowGroup = {
+  _id: { month: number; isIncome: boolean };
+  total: number;
+};
+
+/**
+ * Totals per month and per category for one calendar year. Spending (`total`, `categories`)
+ * leaves out income and the investment categories; those are summed separately as `income`
+ * and `invested`.
+ */
 export async function summary(year: number): Promise<ExpenseSummary> {
+  const investmentCategories = await CategoriesModel.investmentNames();
   // Dates are stored at midnight UTC (see fromStringToDate), and $month also uses UTC
-  const groups = (await ExpenseColletction.aggregate([
-    {
-      $match: {
-        date: { $gte: new Date(Date.UTC(year, 0, 1)), $lt: new Date(Date.UTC(year + 1, 0, 1)) },
-        type: { $ne: 'income' },
+  const date = { $gte: new Date(Date.UTC(year, 0, 1)), $lt: new Date(Date.UTC(year + 1, 0, 1)) };
+
+  const [groups, flows] = await Promise.all([
+    ExpenseColletction.aggregate([
+      { $match: { date, type: { $ne: 'income' }, category: { $nin: investmentCategories } } },
+      {
+        $group: {
+          _id: { month: { $month: '$date' }, category: '$category' },
+          total: { $sum: '$value' },
+          count: { $sum: 1 },
+        },
       },
-    },
-    {
-      $group: {
-        _id: { month: { $month: '$date' }, category: '$category' },
-        total: { $sum: '$value' },
-        count: { $sum: 1 },
+    ]).toArray() as Promise<MonthCategoryGroup[]>,
+    ExpenseColletction.aggregate([
+      { $match: { date, $or: [{ type: 'income' }, { category: { $in: investmentCategories } }] } },
+      {
+        $group: {
+          _id: { month: { $month: '$date' }, isIncome: { $eq: ['$type', 'income'] } },
+          total: { $sum: '$value' },
+        },
       },
-    },
-  ]).toArray()) as MonthCategoryGroup[];
+    ]).toArray() as Promise<MonthFlowGroup[]>,
+  ]);
 
   const months = Array.from({ length: 12 }, (_, i) => ({
     month: i + 1,
     total: 0,
     count: 0,
+    income: 0,
+    invested: 0,
     categories: [] as CategoryTotal[],
   }));
+
+  for (const { _id, total } of flows) {
+    const month = months[_id.month - 1];
+    if (_id.isIncome) month.income += total;
+    else month.invested += total;
+  }
   const yearByCategory = new Map<string, CategoryTotal>();
 
   for (const { _id, total, count } of groups) {
@@ -229,6 +256,8 @@ export async function summary(year: number): Promise<ExpenseSummary> {
 
   for (const month of months) {
     month.total = roundMoney(month.total);
+    month.income = roundMoney(month.income);
+    month.invested = roundMoney(month.invested);
     month.categories.sort(byTotalDesc);
   }
 
@@ -240,6 +269,8 @@ export async function summary(year: number): Promise<ExpenseSummary> {
     year,
     total: roundMoney(categories.reduce((sum, c) => sum + c.total, 0)),
     count: categories.reduce((sum, c) => sum + c.count, 0),
+    income: roundMoney(months.reduce((sum, m) => sum + m.income, 0)),
+    invested: roundMoney(months.reduce((sum, m) => sum + m.invested, 0)),
     months,
     categories,
   };

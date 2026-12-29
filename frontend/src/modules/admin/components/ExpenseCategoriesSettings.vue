@@ -9,6 +9,7 @@ import {
   NIcon,
   NInput,
   NPopconfirm,
+  NSwitch,
   NText,
   NTooltip,
   useMessage,
@@ -85,6 +86,14 @@ async function saveColor(category: ConfiguredCategory, color: string) {
   }
 }
 
+async function saveInvestment(category: ConfiguredCategory, investment: boolean) {
+  try {
+    await updateCategory.mutateAsync({ id: category._id, investment })
+  } catch (e) {
+    message.error(errorMessage(e))
+  }
+}
+
 async function onDelete(category: ConfiguredCategory) {
   try {
     await deleteCategory.mutateAsync(category._id)
@@ -145,6 +154,28 @@ const columns: DataTableColumns<ConfiguredCategory> = [
           if (!open && picked) saveColor(row, picked)
         },
       }),
+  },
+  {
+    title: 'Investment',
+    key: 'investment',
+    width: 110,
+    render: (row) =>
+      h(
+        NTooltip,
+        {},
+        {
+          trigger: () =>
+            h(NSwitch, {
+              value: row.investment,
+              size: 'small',
+              'onUpdate:value': (investment: boolean) => saveInvestment(row, investment),
+            }),
+          default: () =>
+            row.investment
+              ? 'Counted as invested on the summary page, not as spending'
+              : 'Mark as an investment to count it as invested instead of spent',
+        },
+      ),
   },
   {
     title: 'Expenses',
@@ -208,7 +239,8 @@ const columns: DataTableColumns<ConfiguredCategory> = [
   <NCard title="Expense categories" :bordered="false">
     <NText depth="3" class="intro">
       The categories you can pick for expenses and imports. Renaming one updates every expense using
-      it; a category in use can't be deleted.
+      it; a category in use can't be deleted. Turn on Investment for categories that move money into
+      investments, such as transfers to your broker: the summary counts them as invested, not spent.
     </NText>
 
     <form class="add" @submit.prevent="onAdd">

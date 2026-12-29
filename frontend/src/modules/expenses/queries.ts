@@ -1,8 +1,10 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { expenseCategoriesApi, expensesApi } from './api'
+import { expenseCategoriesApi, expenseSettingsApi, expensesApi } from './api'
 import type {
+  CategoryChanges,
   CreateExpenseInput,
+  ExpenseSettings,
   ExpenseListParams,
   StatementImportRow,
   UpdateExpenseInput,
@@ -15,6 +17,7 @@ export const expenseKeys = {
   summary: (year: number) => [...expenseKeys.all, 'summary', year] as const,
   /** The configured list; under `all` so renames also refresh expense lists */
   configuredCategories: () => [...expenseKeys.all, 'configured-categories'] as const,
+  settings: () => [...expenseKeys.all, 'settings'] as const,
 }
 
 export function useExpenseList(params: MaybeRefOrGetter<ExpenseListParams>) {
@@ -136,11 +139,14 @@ export function useCreateCategory() {
   })
 }
 
-/** Renaming also renames every expense using the category, so refresh everything */
+/**
+ * Renaming also renames every expense using the category, and marking it as an investment
+ * changes the summary, so refresh everything
+ */
 export function useUpdateCategory() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...changes }: { id: string; name?: string; color?: string }) =>
+    mutationFn: ({ id, ...changes }: { id: string } & CategoryChanges) =>
       expenseCategoriesApi.update(id, changes),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: expenseKeys.all }),
   })
@@ -152,5 +158,20 @@ export function useDeleteCategory() {
     mutationFn: (id: string) => expenseCategoriesApi.remove(id),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: expenseKeys.configuredCategories() }),
+  })
+}
+
+export function useExpenseSettings() {
+  return useQuery({
+    queryKey: expenseKeys.settings(),
+    queryFn: () => expenseSettingsApi.get(),
+  })
+}
+
+export function useUpdateExpenseSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (changes: ExpenseSettings) => expenseSettingsApi.update(changes),
+    onSuccess: (settings) => queryClient.setQueryData(expenseKeys.settings(), settings),
   })
 }

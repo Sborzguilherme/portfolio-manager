@@ -35,11 +35,13 @@ export type ExpenseCategory = {
   name: string;
   /** Hex color, e.g. #257de0 */
   color: string;
+  /** Money moved to investments, not spending: the summary counts it as invested */
+  investment: boolean;
   /** How many expenses use this category */
   expenseCount: number;
 };
 
-type CategoryDocument = { _id: ObjectId; name: string; color?: string };
+type CategoryDocument = { _id: ObjectId; name: string; color?: string; investment?: boolean };
 
 /** The first palette color no category uses, else the least used one. */
 export function nextColor(usedColors: string[]): string {
@@ -69,6 +71,15 @@ export async function names(): Promise<string[]> {
   return docs.map((doc) => doc.name).sort((a, b) => a.localeCompare(b, 'pt'));
 }
 
+/** Names of the categories marked as investments. */
+export async function investmentNames(): Promise<string[]> {
+  const docs = (await Categories.find(
+    { investment: true },
+    { projection: { name: 1 } },
+  ).toArray()) as CategoryDocument[];
+  return docs.map((doc) => doc.name);
+}
+
 /** All configured categories with how many expenses use each. */
 export async function list(): Promise<ExpenseCategory[]> {
   const [docs, counts] = await Promise.all([
@@ -84,6 +95,7 @@ export async function list(): Promise<ExpenseCategory[]> {
       _id: doc._id.toString(),
       name: doc.name,
       color: doc.color ?? CATEGORY_PALETTE[CATEGORY_PALETTE.length - 1],
+      investment: doc.investment ?? false,
       expenseCount: countByName.get(doc.name) ?? 0,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
@@ -101,7 +113,7 @@ export async function create(name: string, color?: string): Promise<ExpenseCateg
 
   try {
     const { insertedId } = await Categories.insertOne({ name, color });
-    return { _id: insertedId.toString(), name, color, expenseCount: 0 };
+    return { _id: insertedId.toString(), name, color, investment: false, expenseCount: 0 };
   } catch (error) {
     if (isDuplicateKeyError(error))
       throw conflict(create.name, `Category "${name}" already exists`);
@@ -110,21 +122,22 @@ export async function create(name: string, color?: string): Promise<ExpenseCateg
 }
 
 /**
- * Change a category's name and/or color. A new name is applied to every expense using
- * the category. Null when the category doesn't exist.
+ * Change a category's name, color and/or whether it's an investment. A new name is applied
+ * to every expense using the category. Null when the category doesn't exist.
  */
 export async function update(
   _id: string,
-  changes: { name?: string; color?: string },
+  changes: { name?: string; color?: string; investment?: boolean },
 ): Promise<ExpenseCategory | null> {
   const current = (await Categories.findOne({ _id: new ObjectId(_id) })) as CategoryDocument | null;
   if (!current) return null;
 
   const name = changes.name ?? current.name;
   const color = changes.color ?? current.color ?? CATEGORY_PALETTE[CATEGORY_PALETTE.length - 1];
+  const investment = changes.investment ?? current.investment ?? false;
 
   try {
-    await Categories.updateOne({ _id: current._id }, { $set: { name, color } });
+    await Categories.updateOne({ _id: current._id }, { $set: { name, color, investment } });
   } catch (error) {
     if (isDuplicateKeyError(error))
       throw conflict(update.name, `Category "${name}" already exists`);
@@ -142,7 +155,7 @@ export async function update(
   }
 
   const expenseCount = await Expenses.countDocuments({ category: name });
-  return { _id, name, color, expenseCount };
+  return { _id, name, color, investment, expenseCount };
 }
 
 /** Delete a category that no expense uses. Returns false when the category doesn't exist. */

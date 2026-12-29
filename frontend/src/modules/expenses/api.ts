@@ -1,5 +1,6 @@
 import { api } from '@/api/client'
 import type {
+  CategoryChanges,
   CategoryList,
   ConfiguredCategory,
   ConfiguredCategoryList,
@@ -7,6 +8,7 @@ import type {
   CreateExpenseResult,
   Expense,
   ExpenseList,
+  ExpenseSettings,
   ExpenseSummary,
   ExpenseListParams,
   ImportExpensesResult,
@@ -44,7 +46,14 @@ export const expenseCategoriesApi = {
   /** Without a color, the backend picks the next free palette color */
   create: (name: string) => api.post<ConfiguredCategory>('/admin/expense-categories', { name }),
   /** Renaming also renames every expense using the category */
-  update: (id: string, changes: { name?: string; color?: string }) =>
+  update: (id: string, changes: CategoryChanges) =>
     api.patch<ConfiguredCategory>(`/admin/expense-categories/${id}`, changes),
   remove: (id: string) => api.delete(`/admin/expense-categories/${id}`),
+}
+
+/** Expense settings, managed in the Admin page */
+export const expenseSettingsApi = {
+  get: () => api.get<ExpenseSettings>('/admin/expense-settings'),
+  update: (changes: ExpenseSettings) =>
+    api.patch<ExpenseSettings>('/admin/expense-settings', changes),
 }

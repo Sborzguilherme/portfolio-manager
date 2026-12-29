@@ -64,8 +64,18 @@ export type ConfiguredCategory = {
   name: string
   /** Hex color, e.g. #257de0 */
   color: string
+  /** Money moved to investments: the summary counts it as invested, not spent */
+  investment: boolean
   /** How many expenses use it; a category in use can't be deleted */
   expenseCount: number
+}
+
+export type CategoryChanges = { name?: string; color?: string; investment?: boolean }
+
+/** GET/PATCH /admin/expense-settings */
+export type ExpenseSettings = {
+  /** Share of each month's income to invest, 0-100; null until it's set */
+  investmentPercent: number | null
 }
 
 export type ConfiguredCategoryList = {
@@ -104,16 +114,24 @@ export type CategoryTotal = {
 export type MonthSummary = {
   /** 1 = January ... 12 = December */
   month: number
+  /** Spending: expenses outside the investment categories */
   total: number
   count: number
+  /** Money in */
+  income: number
+  /** Expenses in investment categories */
+  invested: number
   /** Sorted by total, highest first */
   categories: CategoryTotal[]
 }
 
 export type ExpenseSummary = {
   year: number
+  /** Spending: expenses outside the investment categories */
   total: number
   count: number
+  income: number
+  invested: number
   /** Always 12 entries */
   months: MonthSummary[]
   categories: CategoryTotal[]
