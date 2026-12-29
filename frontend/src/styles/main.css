@@ -13,6 +13,11 @@
   /* Data bars: indigo ramp, validated for contrast against the card surface */
   --pm-bar: #4f46e5;
   --pm-bar-track: #eef0f5;
+  /* Spending went up (bad) or down (good); always shown with an arrow and a sign too */
+  --pm-up: #dc2626;
+  --pm-up-soft: rgba(220, 38, 38, 0.1);
+  --pm-down: #047857;
+  --pm-down-soft: rgba(4, 120, 87, 0.1);
 }
 
 :root[data-theme='dark'] {
@@ -25,6 +30,10 @@
   --pm-accent-soft: rgba(129, 140, 248, 0.16);
   --pm-bar: #818cf8;
   --pm-bar-track: rgba(255, 255, 255, 0.06);
+  --pm-up: #f87171;
+  --pm-up-soft: rgba(248, 113, 113, 0.14);
+  --pm-down: #34d399;
+  --pm-down-soft: rgba(52, 211, 153, 0.14);
 }
 
 *,

@@ -157,6 +157,8 @@ function goToTransactions() {
         v-else-if="selected && selected.categories.length"
         :categories="selected.categories"
         :total="selected.total"
+        :previous="previous?.categories"
+        :previous-label="previousLabel"
       />
       <NEmpty v-else description="No expenses in this month">
         <template #extra>
