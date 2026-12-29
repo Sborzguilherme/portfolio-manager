@@ -7,8 +7,8 @@ export function currentMonth(today = new Date()): string {
   return `${today.getFullYear()}-${pad(today.getMonth() + 1)}`
 }
 
-export function defaultFilters(): ExpenseFilterState {
-  return { month: currentMonth(), range: null, category: null }
+export function defaultFilters(today = new Date()): ExpenseFilterState {
+  return { year: today.getFullYear(), month: today.getMonth() + 1, range: null, category: null }
 }
 
 /** First and last day (yyyy-MM-dd) of a yyyy-MM month */
@@ -19,13 +19,20 @@ export function monthBounds(month: string): [string, string] {
   return [`${month}-01`, `${month}-${pad(lastDay)}`]
 }
 
+/** First and last day (yyyy-MM-dd) of the selected period: a custom range, a month or a year */
+export function periodBounds({ year, month, range }: ExpenseFilterState): [string, string] {
+  if (range) return range
+  if (month) return monthBounds(`${year}-${pad(month)}`)
+  return [`${year}-01-01`, `${year}-12-31`]
+}
+
 /** Turn the filter bar state into GET /expense query parameters */
 export function toListParams(
   filters: ExpenseFilterState,
   page: number,
   pageSize: number,
 ): ExpenseListParams {
-  const [startDate, endDate] = filters.range ?? (filters.month ? monthBounds(filters.month) : [])
+  const [startDate, endDate] = periodBounds(filters)
 
   return {
     pageNumber: page,

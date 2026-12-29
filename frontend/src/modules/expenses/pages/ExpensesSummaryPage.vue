@@ -5,7 +5,7 @@ import { NAlert, NButton, NCard, NDatePicker, NEmpty, NIcon, NSkeleton } from 'n
 import { ArrowDownOutline, ArrowUpOutline, RemoveOutline } from '@vicons/ionicons5'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, MONTH_PICKER_FORMAT } from '@/lib/format'
 import CategoryBreakdown from '../components/CategoryBreakdown.vue'
 import MonthlyTotalsChart from '../components/MonthlyTotalsChart.vue'
 import { currentMonth } from '../filters'
@@ -92,7 +92,7 @@ function goToTransactions() {
         v-model:formatted-value="month"
         type="month"
         value-format="yyyy-MM"
-        format="MM/yyyy"
+        :format="MONTH_PICKER_FORMAT"
         :clearable="false"
         class="month-picker"
       />

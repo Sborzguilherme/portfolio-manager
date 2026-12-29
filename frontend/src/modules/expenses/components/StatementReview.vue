@@ -10,7 +10,7 @@ import {
   type DataTableColumns,
   type DataTableRowKey,
 } from 'naive-ui'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, formatDate } from '@/lib/format'
 import CategorySelect from './CategorySelect.vue'
 import type { StatementPreview, StatementPreviewRow } from '../types'
 
@@ -51,12 +51,9 @@ const FLAG_LABELS: Record<NonNullable<StatementPreviewRow['flag']>, string> = {
   'card-payment': 'Card bill payment',
 }
 
-/** "2026-11-30" -> "30/11/2026" */
-const displayDate = (date: string) => date.split('-').reverse().join('/')
-
 const columns = computed<DataTableColumns<ReviewRow>>(() => [
   { type: 'selection' },
-  { title: 'Date', key: 'date', width: 105, render: (row) => displayDate(row.date) },
+  { title: 'Date', key: 'date', width: 105, render: (row) => formatDate(row.date) },
   {
     title: 'Description',
     key: 'description',

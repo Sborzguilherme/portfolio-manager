@@ -10,7 +10,7 @@ import {
   type PaginationProps,
 } from 'naive-ui'
 import { CreateOutline, TrashOutline } from '@vicons/ionicons5'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, formatDate } from '@/lib/format'
 import CategoryLabel from './CategoryLabel.vue'
 import type { Expense } from '../types'
 
@@ -35,7 +35,7 @@ const icon = (component: typeof CreateOutline) => () =>
   h(NIcon, null, { default: () => h(component) })
 
 const columns: DataTableColumns<Expense> = [
-  { title: 'Date', key: 'date', width: 124 },
+  { title: 'Date', key: 'date', width: 124, render: (row) => formatDate(row.date) },
   { title: 'Description', key: 'description', ellipsis: { tooltip: true } },
   {
     title: 'Category',

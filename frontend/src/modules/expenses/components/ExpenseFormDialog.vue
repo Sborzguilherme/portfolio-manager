@@ -14,7 +14,7 @@ import {
   type FormRules,
 } from 'naive-ui'
 import { errorMessage } from '@/api/client'
-import { formatCurrency } from '@/lib/format'
+import { DATE_PICKER_FORMAT, formatCurrency } from '@/lib/format'
 import { useCategoryNames, useCreateExpense, useUpdateExpense } from '../queries'
 import CategorySelect from './CategorySelect.vue'
 import type { Expense } from '../types'
@@ -202,7 +202,7 @@ async function save() {
             v-model:formatted-value="model.date"
             type="date"
             value-format="yyyy-MM-dd"
-            format="dd/MM/yyyy"
+            :format="DATE_PICKER_FORMAT"
             class="date"
           />
         </NFormItem>

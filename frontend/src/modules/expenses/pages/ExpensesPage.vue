@@ -66,7 +66,10 @@ function onEdit(expense: Expense) {
 function onSaved(date: string) {
   const { startDate, endDate } = params.value
   const visible = (!startDate || date >= startDate) && (!endDate || date <= endDate)
-  if (!visible) filters.value = { ...filters.value, month: date.slice(0, 7), range: null }
+  if (!visible) {
+    const [year, month] = date.split('-').map(Number)
+    filters.value = { ...filters.value, year, month, range: null }
+  }
 }
 </script>
 

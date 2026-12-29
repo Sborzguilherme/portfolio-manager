@@ -74,9 +74,10 @@ export type ConfiguredCategoryList = {
 
 /** What the user picked in the filter bar. Month and date range are mutually exclusive. */
 export type ExpenseFilterState = {
-  /** yyyy-MM */
-  month: string | null
-  /** [yyyy-MM-dd, yyyy-MM-dd] */
+  year: number
+  /** 1 = January ... 12 = December; null = the whole year */
+  month: number | null
+  /** [yyyy-MM-dd, yyyy-MM-dd]; when set it replaces year and month */
   range: [string, string] | null
   category: string | null
 }
