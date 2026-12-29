@@ -8,7 +8,8 @@ import InvestmentRuleSettings from '../components/InvestmentRuleSettings.vue'
   <PageHeader title="Admin" subtitle="Settings used across the app" />
   <div class="sections">
     <InvestmentRuleSettings />
-    <ExpenseCategoriesSettings />
+    <ExpenseCategoriesSettings type="expense" />
+    <ExpenseCategoriesSettings type="income" />
   </div>
 </template>
 

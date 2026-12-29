@@ -9,6 +9,7 @@ import type {
   Expense,
   ExpenseList,
   ExpenseSettings,
+  ExpenseType,
   ExpenseSummary,
   ExpenseListParams,
   ImportExpensesResult,
@@ -44,7 +45,8 @@ export const expensesApi = {
 export const expenseCategoriesApi = {
   list: () => api.get<ConfiguredCategoryList>('/admin/expense-categories'),
   /** Without a color, the backend picks the next free palette color */
-  create: (name: string) => api.post<ConfiguredCategory>('/admin/expense-categories', { name }),
+  create: (name: string, type: ExpenseType) =>
+    api.post<ConfiguredCategory>('/admin/expense-categories', { name, type }),
   /** Renaming also renames every expense using the category */
   update: (id: string, changes: CategoryChanges) =>
     api.patch<ConfiguredCategory>(`/admin/expense-categories/${id}`, changes),

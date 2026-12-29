@@ -88,12 +88,14 @@ const title = computed(() =>
       : 'New expense',
 )
 
-// Income is never paid in installments
+// Income is never paid in installments, and each type has its own categories
 watch(isIncome, (income) => {
   if (income) model.value.installments = 1
+  const category = model.value.category
+  if (category && !categoryNames.value.includes(category)) model.value.category = null
 })
 
-const { names: categoryNames } = useCategoryNames()
+const { names: categoryNames } = useCategoryNames(() => model.value.type)
 /** Set when the expense being edited has a category that is no longer configured */
 const unknownCategory = ref<string | null>(null)
 
@@ -101,6 +103,8 @@ const unknownCategory = ref<string | null>(null)
 watch(show, (open) => {
   if (!open) return
   const e = props.expense
+  // Set the type first: the known categories depend on it
+  model.value.type = e?.type ?? 'expense'
   const known = e ? categoryNames.value.includes(e.category) : true
   unknownCategory.value = known ? null : (e?.category ?? null)
   model.value = e
@@ -230,6 +234,7 @@ async function save() {
         <NFormItem label="Category" path="category" class="grow">
           <CategorySelect
             v-model:value="model.category"
+            :type="model.type"
             :placeholder="isIncome ? 'e.g. Salário' : 'Pick a category'"
           />
           <template v-if="unknownCategory && !model.category" #feedback>

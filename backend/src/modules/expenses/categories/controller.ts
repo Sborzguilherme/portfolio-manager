@@ -17,10 +17,10 @@ export async function listCategories(_req: Request, res: Response, next: NextFun
 export async function createCategory(req: Request, res: Response, next: NextFunction) {
   try {
     // validate() checks the body but keeps it as sent, so trim here
-    const { name, color } = req.body as CreateCategoryDto;
+    const { name, type, color } = req.body as CreateCategoryDto;
     return res
       .status(StatusCodes.CREATED)
-      .send(await CategoriesModel.create(name.trim(), color?.toLowerCase()));
+      .send(await CategoriesModel.create(name.trim(), type ?? 'expense', color?.toLowerCase()));
   } catch (error) {
     next(toAPIError(error, createCategory.name));
     return true;
@@ -33,11 +33,12 @@ export async function createCategory(req: Request, res: Response, next: NextFunc
  */
 export async function updateCategory(req: Request, res: Response, next: NextFunction) {
   try {
-    const { name, color, investment } = req.body as UpdateCategoryDto;
+    const { name, color, investment, type } = req.body as UpdateCategoryDto;
     const category = await CategoriesModel.update(req.params._id, {
       name: name?.trim(),
       color: color?.toLowerCase(),
       investment,
+      type,
     });
     if (!category) {
       throw new APIError({ method: updateCategory.name, ...HTTP_ERRORS.NOT_FOUND });

@@ -64,6 +64,8 @@ export type CategoryList = {
 export type ConfiguredCategory = {
   _id: string
   name: string
+  /** Expense categories are for money out, income categories for money in */
+  type: ExpenseType
   /** Hex color, e.g. #257de0 */
   color: string
   /** Money moved to investments: the summary counts it as invested, not spent */
@@ -72,7 +74,13 @@ export type ConfiguredCategory = {
   expenseCount: number
 }
 
-export type CategoryChanges = { name?: string; color?: string; investment?: boolean }
+export type CategoryChanges = {
+  name?: string
+  color?: string
+  investment?: boolean
+  /** Move to the other list; refused while rows of the current type use it */
+  type?: ExpenseType
+}
 
 /** GET/PATCH /admin/expense-settings */
 export type ExpenseSettings = {

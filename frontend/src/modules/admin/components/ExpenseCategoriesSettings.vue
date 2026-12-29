@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, ref } from 'vue'
+import { computed, h, ref } from 'vue'
 import {
   NAlert,
   NButton,
@@ -15,7 +15,13 @@ import {
   useMessage,
   type DataTableColumns,
 } from 'naive-ui'
-import { CheckmarkOutline, CloseOutline, CreateOutline, TrashOutline } from '@vicons/ionicons5'
+import {
+  CheckmarkOutline,
+  CloseOutline,
+  CreateOutline,
+  SwapHorizontalOutline,
+  TrashOutline,
+} from '@vicons/ionicons5'
 import { errorMessage } from '@/api/client'
 import {
   useConfiguredCategories,
@@ -25,10 +31,20 @@ import {
 } from '@/modules/expenses/queries'
 import CategoryLabel from '@/modules/expenses/components/CategoryLabel.vue'
 import { CATEGORY_PALETTE } from '@/modules/expenses/categoryPalette'
-import type { ConfiguredCategory } from '@/modules/expenses/types'
+import type { ConfiguredCategory, ExpenseType } from '@/modules/expenses/types'
+
+/** Expense categories (money out) or income categories (money in) */
+const props = defineProps<{ type: ExpenseType }>()
+
+const isIncome = computed(() => props.type === 'income')
+const otherType = computed<ExpenseType>(() => (isIncome.value ? 'expense' : 'income'))
+const listName = (type: ExpenseType) => (type === 'income' ? 'income' : 'expense')
 
 const message = useMessage()
-const { data: categories, isLoading, isError, error, refetch } = useConfiguredCategories()
+const { data: allCategories, isLoading, isError, error, refetch } = useConfiguredCategories()
+const categories = computed(() =>
+  (allCategories.value ?? []).filter((category) => category.type === props.type),
+)
 const createCategory = useCreateCategory()
 const updateCategory = useUpdateCategory()
 const deleteCategory = useDeleteCategory()
@@ -38,7 +54,7 @@ async function onAdd() {
   const name = newName.value.trim()
   if (!name) return
   try {
-    await createCategory.mutateAsync(name)
+    await createCategory.mutateAsync({ name, type: props.type })
     newName.value = ''
   } catch (e) {
     message.error(errorMessage(e))
@@ -65,7 +81,7 @@ async function saveEdit(category: ConfiguredCategory) {
     editingId.value = null
     message.success(
       renamed.expenseCount
-        ? `Renamed to "${name}" and updated ${renamed.expenseCount} expense${renamed.expenseCount === 1 ? '' : 's'}`
+        ? `Renamed to "${name}" and updated ${renamed.expenseCount} row${renamed.expenseCount === 1 ? '' : 's'}`
         : `Renamed to "${name}"`,
     )
   } catch (e) {
@@ -94,6 +110,16 @@ async function saveInvestment(category: ConfiguredCategory, investment: boolean)
   }
 }
 
+/** Move to the other list; the backend refuses while rows of this type use it */
+async function moveToOtherType(category: ConfiguredCategory) {
+  try {
+    await updateCategory.mutateAsync({ id: category._id, type: otherType.value })
+    message.success(`Moved "${category.name}" to ${listName(otherType.value)} categories`)
+  } catch (e) {
+    message.error(errorMessage(e))
+  }
+}
+
 async function onDelete(category: ConfiguredCategory) {
   try {
     await deleteCategory.mutateAsync(category._id)
@@ -115,7 +141,7 @@ const iconButton = (props: Record<string, unknown>, component: typeof CreateOutl
     ...props,
   })
 
-const columns: DataTableColumns<ConfiguredCategory> = [
+const allColumns: DataTableColumns<ConfiguredCategory> = [
   {
     title: 'Name',
     key: 'name',
@@ -178,7 +204,7 @@ const columns: DataTableColumns<ConfiguredCategory> = [
       ),
   },
   {
-    title: 'Expenses',
+    title: 'Used by',
     key: 'expenseCount',
     width: 110,
     align: 'right',
@@ -209,6 +235,22 @@ const columns: DataTableColumns<ConfiguredCategory> = [
 
       return h('div', { class: 'row-actions' }, [
         iconButton({ title: 'Rename', onClick: () => startEdit(row) }, CreateOutline),
+        h(
+          NPopconfirm,
+          {
+            onPositiveClick: () => moveToOtherType(row),
+            positiveText: 'Move',
+            negativeText: 'Cancel',
+          },
+          {
+            trigger: () =>
+              iconButton(
+                { title: `Move to ${listName(otherType.value)} categories` },
+                SwapHorizontalOutline,
+              ),
+            default: () => `Move "${row.name}" to ${listName(otherType.value)} categories?`,
+          },
+        ),
         row.expenseCount > 0
           ? h(
               NTooltip,
@@ -217,7 +259,7 @@ const columns: DataTableColumns<ConfiguredCategory> = [
                 // A disabled button gets no hover events, so wrap it for the tooltip
                 trigger: () => h('span', null, [deleteButton(true)]),
                 default: () =>
-                  `Used by ${row.expenseCount} expense${row.expenseCount === 1 ? '' : 's'}; move ${row.expenseCount === 1 ? 'it' : 'them'} to another category first`,
+                  `Used by ${row.expenseCount} row${row.expenseCount === 1 ? '' : 's'}; move ${row.expenseCount === 1 ? 'it' : 'them'} to another category first`,
               },
             )
           : h(
@@ -233,18 +275,32 @@ const columns: DataTableColumns<ConfiguredCategory> = [
     },
   },
 ]
+
+const columns = computed(() =>
+  allColumns.filter(
+    (column) => !('key' in column && column.key === 'investment') || !isIncome.value,
+  ),
+)
 </script>
 
 <template>
-  <NCard title="Expense categories" :bordered="false">
-    <NText depth="3" class="intro">
+  <NCard :title="isIncome ? 'Income categories' : 'Expense categories'" :bordered="false">
+    <NText v-if="isIncome" depth="3" class="intro">
+      The categories you can pick for money coming in, such as salary. Renaming one updates every
+      income using it; a category in use can't be deleted.
+    </NText>
+    <NText v-else depth="3" class="intro">
       The categories you can pick for expenses and imports. Renaming one updates every expense using
       it; a category in use can't be deleted. Turn on Investment for categories that move money into
       investments, such as transfers to your broker: the summary counts them as invested, not spent.
     </NText>
 
     <form class="add" @submit.prevent="onAdd">
-      <NInput v-model:value="newName" placeholder="New category, e.g. Mercado" :maxlength="60" />
+      <NInput
+        v-model:value="newName"
+        :placeholder="isIncome ? 'New category, e.g. Salário' : 'New category, e.g. Mercado'"
+        :maxlength="60"
+      />
       <NButton
         type="primary"
         attr-type="submit"
@@ -265,13 +321,13 @@ const columns: DataTableColumns<ConfiguredCategory> = [
     <NDataTable
       v-else
       :columns="columns"
-      :data="categories ?? []"
+      :data="categories"
       :loading="isLoading"
       :row-key="(row: ConfiguredCategory) => row._id"
       :bordered="false"
       size="small"
     >
-      <template #empty>No categories yet. Add the first one above.</template>
+      <template #empty>No {{ listName(type) }} categories yet. Add the first one above.</template>
     </NDataTable>
   </NCard>
 </template>

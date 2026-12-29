@@ -12,7 +12,7 @@ import {
 } from 'naive-ui'
 import { formatCurrency, formatDate } from '@/lib/format'
 import CategorySelect from './CategorySelect.vue'
-import type { StatementPreview, StatementPreviewRow } from '../types'
+import type { ExpenseType, StatementPreview, StatementPreviewRow } from '../types'
 
 /** A preview row while it's being reviewed: `key` identifies it in the table */
 export type ReviewRow = StatementPreviewRow & { key: number }
@@ -23,27 +23,39 @@ const props = defineProps<{ preview: StatementPreview }>()
 const rows = defineModel<ReviewRow[]>('rows', { required: true })
 const checkedKeys = defineModel<DataTableRowKey[]>('checkedKeys', { required: true })
 
-/** Set a row's category, and the same category on every row with the same description */
+/**
+ * Set a row's category, and the same category on every row with the same description and
+ * type (income and expense rows have different categories)
+ */
 function setCategory(row: ReviewRow, category: string) {
   for (const other of rows.value) {
-    if (other.description === row.description) other.category = category
+    if (other.description === row.description && other.type === row.type) {
+      other.category = category
+    }
   }
 }
 
 const checked = computed(() => new Set(checkedKeys.value))
-const missingCategory = computed(
-  () => rows.value.filter((row) => checked.value.has(row.key) && !row.category).length,
+const TYPES: ExpenseType[] = ['expense', 'income']
+// Checked rows without a category, per type
+const missingCategory = computed(() =>
+  TYPES.map((type) => ({
+    type,
+    count: rows.value.filter(
+      (row) => row.type === type && checked.value.has(row.key) && !row.category,
+    ).length,
+  })).filter((missing) => missing.count > 0),
 )
 
-// Fill the category of every checked row that has none, e.g. after a first card statement import
-const bulkCategory = ref<string | null>(null)
-function applyBulkCategory() {
-  const category = bulkCategory.value
+// Fill the category of every checked row of a type that has none, e.g. after a first import
+const bulkCategory = ref<Record<ExpenseType, string | null>>({ expense: null, income: null })
+function applyBulkCategory(type: ExpenseType) {
+  const category = bulkCategory.value[type]
   if (!category) return
   for (const row of rows.value) {
-    if (checked.value.has(row.key) && !row.category) row.category = category
+    if (row.type === type && checked.value.has(row.key) && !row.category) row.category = category
   }
-  bulkCategory.value = null
+  bulkCategory.value[type] = null
 }
 
 const FLAG_LABELS: Record<NonNullable<StatementPreviewRow['flag']>, string> = {
@@ -75,6 +87,7 @@ const columns = computed<DataTableColumns<ReviewRow>>(() => [
     render: (row) =>
       h(CategorySelect, {
         value: row.category || null,
+        type: row.type,
         size: 'small',
         // Only checked rows need a category
         status: checked.value.has(row.key) && !row.category ? 'error' : undefined,
@@ -154,18 +167,25 @@ const counts = computed(() => ({
       {{ warning }}
     </NAlert>
 
-    <div v-if="missingCategory" class="bulk">
+    <div v-for="missing in missingCategory" :key="missing.type" class="bulk">
       <NText type="error">
-        {{ missingCategory }} selected {{ missingCategory === 1 ? 'row needs' : 'rows need' }} a
-        category.
+        {{ missing.count }} selected {{ missing.type }}
+        {{ missing.count === 1 ? 'row needs' : 'rows need' }} a category.
       </NText>
       <CategorySelect
-        v-model:value="bulkCategory"
+        v-model:value="bulkCategory[missing.type]"
+        :type="missing.type"
         size="small"
         placeholder="Category for all of them"
         class="bulk-input"
       />
-      <NButton size="small" :disabled="!bulkCategory" @click="applyBulkCategory"> Apply </NButton>
+      <NButton
+        size="small"
+        :disabled="!bulkCategory[missing.type]"
+        @click="applyBulkCategory(missing.type)"
+      >
+        Apply
+      </NButton>
     </div>
 
     <NDataTable

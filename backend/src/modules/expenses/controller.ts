@@ -82,10 +82,8 @@ export async function getExpenseCategories(_req: Request, res: Response, next: N
 
 export async function createExpense(req: Request, res: Response, next: NextFunction) {
   try {
-    await CategoriesModel.assertKnown(
-      [(req.body as CreateExpenseDto).category],
-      createExpense.name,
-    );
+    const { category, type } = req.body as CreateExpenseDto;
+    await CategoriesModel.assertKnown([{ category, type }], createExpense.name);
     const expenses = createExpenseFromDto(req.body as CreateExpenseDto);
 
     const _id = await ExpensesModel.bulkInsert(expenses);
@@ -107,9 +105,13 @@ export async function updateExpense(req: Request, res: Response, next: NextFunct
       throw new APIError({ method: updateExpense.name, ...HTTP_ERRORS.NOT_FOUND });
     }
 
-    const { category } = req.body as UpdateExpenseDto;
-    if (category !== undefined) {
-      await CategoriesModel.assertKnown([category], updateExpense.name);
+    // The category must match the type the expense ends up with
+    const { category, type } = req.body as UpdateExpenseDto;
+    if (category !== undefined || type !== undefined) {
+      await CategoriesModel.assertKnown(
+        [{ category: category ?? expense.category, type: type ?? expense.type }],
+        updateExpense.name,
+      );
     }
 
     const updateExpensePayload = updateExpenseFromDto(req.body as UpdateExpenseDto);
@@ -188,10 +190,7 @@ export async function importExpenses(req: Request, res: Response, next: NextFunc
     });
 
     // Rows already saved (same date, description, value and type) are skipped
-    await CategoriesModel.assertKnown(
-      expenses.map((expense) => expense.category),
-      importExpenses.name,
-    );
+    await CategoriesModel.assertKnown(expenses, importExpenses.name);
 
     const duplicates = await ExpensesModel.findDuplicates(expenses);
     const newExpenses = expenses.filter((_expense, index) => !duplicates[index]);
@@ -242,7 +241,7 @@ export async function previewStatementImport(req: Request, res: Response, next: 
       throw invalidStatementError('the PDF could not be read');
     });
 
-    const [duplicates, pastCategories, configured] = await Promise.all([
+    const [duplicates, pastCategories, expenseCategories, incomeCategories] = await Promise.all([
       ExpensesModel.findDuplicates(
         statement.rows.map((row) => ({
           ...row,
@@ -250,15 +249,16 @@ export async function previewStatementImport(req: Request, res: Response, next: 
         })),
       ),
       ExpensesModel.latestCategoryByDescription(statement.rows.map((row) => row.description)),
-      CategoriesModel.names(),
+      CategoriesModel.names('expense'),
+      CategoriesModel.names('income'),
     ]);
-    const configuredSet = new Set(configured);
 
-    // Only configured categories are pre-filled: the one used last time for this description,
-    // else the bank's category when it matches a configured one (ignoring case and accents)
+    // Only configured categories of the row's type are pre-filled: the one used last time for
+    // this description, else the bank's category when it matches one (ignoring case and accents)
     const prefill = (row: (typeof statement.rows)[number]) => {
+      const configured = row.type === 'income' ? incomeCategories : expenseCategories;
       const past = pastCategories.get(row.description);
-      if (past && configuredSet.has(past)) return past;
+      if (past && configured.includes(past)) return past;
       return CategoriesModel.matchConfigured(row.category, configured);
     };
 
@@ -290,7 +290,7 @@ export async function confirmStatementImport(req: Request, res: Response, next: 
   try {
     const { rows } = req.body as ConfirmStatementImportDto;
     await CategoriesModel.assertKnown(
-      rows.map((row) => row.category.trim()),
+      rows.map((row) => ({ category: row.category.trim(), type: row.type })),
       confirmStatementImport.name,
     );
 

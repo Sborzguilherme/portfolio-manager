@@ -5,6 +5,7 @@ import type {
   CategoryChanges,
   CreateExpenseInput,
   ExpenseSettings,
+  ExpenseType,
   ExpenseListParams,
   StatementImportRow,
   UpdateExpenseInput,
@@ -110,10 +111,14 @@ export function useConfiguredCategories() {
   })
 }
 
-/** Just the configured names, for category pickers */
-export function useCategoryNames() {
+/** Just the configured names of one type, for category pickers */
+export function useCategoryNames(type: MaybeRefOrGetter<ExpenseType>) {
   const query = useConfiguredCategories()
-  const names = computed(() => (query.data.value ?? []).map((category) => category.name))
+  const names = computed(() =>
+    (query.data.value ?? [])
+      .filter((category) => category.type === toValue(type))
+      .map((category) => category.name),
+  )
   return { ...query, names }
 }
 
@@ -133,7 +138,8 @@ export function useCategoryColors() {
 export function useCreateCategory() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (name: string) => expenseCategoriesApi.create(name),
+    mutationFn: ({ name, type }: { name: string; type: ExpenseType }) =>
+      expenseCategoriesApi.create(name, type),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: expenseKeys.configuredCategories() }),
   })

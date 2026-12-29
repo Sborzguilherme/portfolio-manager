@@ -3,22 +3,25 @@ import { computed, h } from 'vue'
 import { NSelect, NText, useMessage, type SelectOption } from 'naive-ui'
 import { errorMessage } from '@/api/client'
 import { useCategoryNames, useCreateCategory } from '../queries'
+import type { ExpenseType } from '../types'
 import CategoryLabel from './CategoryLabel.vue'
 
 /**
- * Pick one of the configured categories, or type a new name and choose "Add category"
- * to create it on the spot. The value only changes once the category exists.
+ * Pick one of the configured categories of a type (expense or income), or type a new name and
+ * choose "Add category" to create it on the spot. The value only changes once it exists.
  */
 const value = defineModel<string | null>('value', { required: true })
 
-defineProps<{
+const props = defineProps<{
+  /** Which list to pick from, and to add new categories to */
+  type: ExpenseType
   size?: 'small' | 'medium'
   placeholder?: string
   status?: 'error'
 }>()
 
 const message = useMessage()
-const { names, isLoading } = useCategoryNames()
+const { names, isLoading } = useCategoryNames(() => props.type)
 const createCategory = useCreateCategory()
 
 const options = computed<SelectOption[]>(() =>
@@ -56,7 +59,10 @@ async function onUpdate(picked: string | null) {
     return
   }
   try {
-    const created = await createCategory.mutateAsync(picked.slice(NEW_PREFIX.length))
+    const created = await createCategory.mutateAsync({
+      name: picked.slice(NEW_PREFIX.length),
+      type: props.type,
+    })
     value.value = created.name
     message.success(`Added category "${created.name}"`)
   } catch (error) {
@@ -82,7 +88,9 @@ async function onUpdate(picked: string | null) {
     @update:value="onUpdate"
   >
     <template #empty>
-      <NText depth="3">Type a name to add the first category</NText>
+      <NText depth="3">
+        Type a name to add the first {{ type === 'income' ? 'income' : 'expense' }} category
+      </NText>
     </template>
   </NSelect>
 </template>
