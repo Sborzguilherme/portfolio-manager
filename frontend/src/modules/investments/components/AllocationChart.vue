@@ -9,16 +9,14 @@ import type { AllocationSlice, AssetClass, InvestmentsSummary } from '../types'
 
 ChartJS.register(ArcElement, Tooltip)
 
-/** How the current value splits by class, broker or asset */
+/** How the current value splits by class or asset */
 const props = defineProps<{ allocation: InvestmentsSummary['allocation'] }>()
 
-type View = 'byClass' | 'byBroker' | 'byAsset'
+type View = 'byClass' | 'byAsset'
 const VIEWS: { key: View; label: string }[] = [
   { key: 'byClass', label: 'Class' },
-  { key: 'byBroker', label: 'Broker' },
   { key: 'byAsset', label: 'Asset' },
 ]
-const BROKER_ORDER = ['btg', 'itau', 'other']
 
 const view = ref<View>('byClass')
 const themeVars = useThemeVars()
@@ -31,16 +29,13 @@ const rows = computed<Row[]>(() => {
   const total = slices.reduce((sum, s) => sum + s.value, 0)
   const share = (value: number) => (total ? (value / total) * 100 : 0)
 
-  // Classes and brokers keep a fixed hue; assets take the hues by size, the rest fold
-  // into a gray "Other"
+  // Classes keep a fixed hue; assets take the hues by size, the rest fold into a gray "Other"
   const shown = view.value === 'byAsset' ? slices.slice(0, MAX_SLICES) : slices
   const rest = slices.slice(shown.length)
   const color = (slice: AllocationSlice, index: number) =>
     view.value === 'byClass'
       ? palette.value.classColor(slice.key as AssetClass)
-      : view.value === 'byBroker'
-        ? palette.value.hue(BROKER_ORDER.indexOf(slice.key))
-        : palette.value.hue(index)
+      : palette.value.hue(index)
 
   const result: Row[] = shown.map((slice, index) => ({
     ...slice,

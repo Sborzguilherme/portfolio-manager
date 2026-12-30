@@ -3,7 +3,6 @@ import { useThemeMode } from '@/theme/mode'
 import type {
   AssetClass,
   AssetKind,
-  Broker,
   FixedIncomeKind,
   IncomeKind,
   RateIndex,
@@ -71,11 +70,6 @@ export const formatPercent = (value: number) =>
   `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`
 
 export const KIND_LABELS: Record<AssetKind, string> = { stock: 'Stock', fii: 'FII', etf: 'ETF' }
-export const BROKER_LABELS: Record<Broker, string> = {
-  btg: 'BTG Pactual',
-  itau: 'Itaú',
-  other: 'Other',
-}
 export const SIDE_LABELS: Record<TradeSide, string> = {
   buy: 'Buy',
   sell: 'Sell',
@@ -95,6 +89,17 @@ export const INDEX_LABELS: Record<RateIndex, string> = {
   ipca: 'IPCA +',
   pre: 'Fixed rate',
 }
+
+/** Tesouro Direto bonds as the Treasury names them, with the index each one follows */
+export const TREASURY_BONDS: { value: string; index: RateIndex }[] = [
+  { value: 'Tesouro Selic', index: 'selic' },
+  { value: 'Tesouro IPCA+', index: 'ipca' },
+  { value: 'Tesouro IPCA+ com Juros Semestrais', index: 'ipca' },
+  { value: 'Tesouro Prefixado', index: 'pre' },
+  { value: 'Tesouro Prefixado com Juros Semestrais', index: 'pre' },
+  { value: 'Tesouro Renda+ Aposentadoria Extra', index: 'ipca' },
+  { value: 'Tesouro Educa+', index: 'ipca' },
+]
 
 const rateNumber = (rate: number) => rate.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 

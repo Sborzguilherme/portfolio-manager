@@ -4,7 +4,6 @@ const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/);
 const idParams = z.object({ id: objectIdSchema });
 const dateSchema = z.string().date();
 const positive = z.number().positive();
-const brokerSchema = z.enum(['btg', 'itau', 'other']);
 // B3 tickers: 4 letters and a number ('PETR4', 'HGLG11'), sometimes 'F' for the fractional market
 const tickerSchema = z
   .string()
@@ -17,7 +16,6 @@ const assetBody = z
     ticker: tickerSchema,
     name: z.string().trim(),
     kind: z.enum(['stock', 'fii', 'etf']),
-    broker: brokerSchema,
   })
   .strict();
 
@@ -41,13 +39,15 @@ const fixedIncomeBody = z
   .object({
     name: z.string().trim().min(1),
     kind: z.enum(['cdb', 'lci', 'lca', 'tesouro', 'debenture', 'other']),
-    broker: brokerSchema,
     index: z.enum(['cdi', 'selic', 'ipca', 'pre']),
     rate: z.number().nonnegative(),
     investedAt: dateSchema,
     amount: positive,
     maturity: dateSchema.nullable(),
     taxFree: z.boolean(),
+    // Tesouro at market price: the Treasury's name for the bond and how many were bought
+    treasuryBond: z.string().trim().min(1).nullable().optional(),
+    bonds: positive.nullable().optional(),
   })
   .strict();
 

@@ -13,21 +13,21 @@ import {
 } from 'naive-ui'
 import { errorMessage } from '@/api/client'
 import { useUpdateAsset } from '../queries'
-import { BROKER_LABELS, KIND_LABELS, toOptions } from '../palette'
+import { KIND_LABELS, toOptions } from '../palette'
 import type { Asset, AssetInput } from '../types'
 
-/** Rename an asset, fix its ticker, or change its kind or broker */
+/** Rename an asset, fix its ticker, or change its kind */
 const props = defineProps<{ asset: Asset | null }>()
 const show = defineModel<boolean>('show', { required: true })
 
 const message = useMessage()
 const formRef = ref<FormInst | null>(null)
-const model = ref<AssetInput>({ ticker: '', name: '', kind: 'stock', broker: 'btg' })
+const model = ref<AssetInput>({ ticker: '', name: '', kind: 'stock' })
 
 watch(show, (open) => {
   if (!open || !props.asset) return
-  const { ticker, name, kind, broker } = props.asset
-  model.value = { ticker, name, kind, broker }
+  const { ticker, name, kind } = props.asset
+  model.value = { ticker, name, kind }
   formRef.value?.restoreValidation()
 })
 
@@ -87,9 +87,6 @@ async function save() {
       <div class="row">
         <NFormItem label="Kind" path="kind" class="grow">
           <NSelect v-model:value="model.kind" :options="toOptions(KIND_LABELS)" />
-        </NFormItem>
-        <NFormItem label="Broker" path="broker" class="grow">
-          <NSelect v-model:value="model.broker" :options="toOptions(BROKER_LABELS)" />
         </NFormItem>
       </div>
       <button type="submit" hidden />

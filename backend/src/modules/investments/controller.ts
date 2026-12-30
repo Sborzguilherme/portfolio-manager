@@ -6,7 +6,8 @@ import * as InvestmentsModel from './model';
 import { fixedIncomeDto, RateCurves } from './fixedIncome';
 import { loadRates } from './market/rates';
 import { today } from './money';
-import { loadPortfolio, summaryOf } from './portfolio';
+import { bondOf, loadPortfolio, summaryOf } from './portfolio';
+import { bondId, loadBondPrices } from './market/treasury';
 import {
   createAssetSchema,
   createRedemptionSchema,
@@ -51,14 +52,19 @@ async function assertAsset(assetId: string | undefined, method: string) {
   }
 }
 
-/** Values one application on its own, fetching only the rates it needs */
+/** Values one application on its own, fetching only the rates and prices it needs */
 async function fixedIncomeResponse(investment: FixedIncome) {
   const needed: Record<string, string> = { cdi: investment.investedAt };
   if (investment.index !== 'cdi' && investment.index !== 'pre') {
     needed[investment.index] = investment.investedAt;
   }
-  const rates = await loadRates(needed, []);
-  return fixedIncomeDto(new RateCurves(rates), investment, today());
+  const bond = bondOf(investment);
+  const [rates, bondPrices] = await Promise.all([
+    loadRates(needed, []),
+    loadBondPrices(bond ? [bond] : [], []),
+  ]);
+  const market = bond ? bondPrices.get(bondId(bond)) : undefined;
+  return fixedIncomeDto(new RateCurves(rates), investment, today(), market);
 }
 
 // Summary and lists
@@ -173,7 +179,14 @@ export const deleteIncome = handle('deleteIncome', async (req, res) => {
 export const createFixedIncome = handle('createFixedIncome', async (req, res) => {
   const input = req.body as FixedIncomeInput;
   const [investment] = await InvestmentsModel.fixedIncomes.insertMany([
-    { ...input, redemptions: [], closedAt: null },
+    {
+      ...input,
+      // Optional in the API: only Tesouro bonds valued at market have them
+      treasuryBond: input.treasuryBond ?? null,
+      bonds: input.bonds ?? null,
+      redemptions: [],
+      closedAt: null,
+    },
   ]);
   res.status(StatusCodes.CREATED).send(await fixedIncomeResponse(investment));
 });
@@ -301,6 +314,8 @@ export const importInvestments = handle('importInvestments', async (req, res) =>
 
   const fixedIncomes = data.fixedIncome.map((f) => ({
     ...f,
+    treasuryBond: f.treasuryBond ?? null,
+    bonds: f.bonds ?? null,
     redemptions: InvestmentsModel.sortRedemptions(
       (f.redemptions ?? []).map((r) => ({ ...r, _id: InvestmentsModel.newRedemptionId() })),
     ),

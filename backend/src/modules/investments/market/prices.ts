@@ -1,4 +1,5 @@
 import { getDbClient } from '../../../db';
+import { fetchWithRetry } from './http';
 import { Quote } from '../positions';
 
 /**
@@ -47,27 +48,41 @@ type YahooChart = {
           };
           timestamp?: number[];
           indicators: { quote: { close: (number | null)[] }[] };
+          events?: {
+            splits?: Record<string, { date: number; numerator: number; denominator: number }>;
+          };
         }[]
       | null;
   };
 };
 
 async function fromYahoo(ticker: string): Promise<Omit<PriceDocument, '_id' | 'fetchedAt'>> {
-  const response = await fetch(`${YAHOO_URL}/${ticker}.SA?range=max&interval=1mo`, {
-    headers: { 'User-Agent': 'Mozilla/5.0' },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  const response = await fetchWithRetry(
+    `${YAHOO_URL}/${ticker}.SA?range=max&interval=1mo&events=split`,
+    () => ({ headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(TIMEOUT_MS) }),
+  );
   if (!response.ok) throw new Error(`Yahoo answered ${response.status} for ${ticker}`);
   const result = ((await response.json()) as YahooChart).chart.result?.[0];
   if (!result) throw new Error(`Yahoo has no data for ${ticker}`);
 
   const { meta } = result;
+  // Yahoo divides closes before a split or bonus issue by its ratio, so they line up with
+  // today's share count. Positions here hold the shares of each date, so undo that: a month
+  // before a split gets its close multiplied back by the split's ratio.
+  const splits = Object.values(result.events?.splits ?? {}).map((split) => ({
+    month: exchangeDate(split.date, meta.gmtoffset).slice(0, 7),
+    ratio: split.numerator / split.denominator,
+  }));
+  const splitFactor = (month: string) =>
+    splits.filter((split) => split.month > month).reduce((factor, s) => factor * s.ratio, 1);
+
   const closes: Record<string, number> = {};
   const values = result.indicators.quote[0]?.close ?? [];
   (result.timestamp ?? []).forEach((seconds, i) => {
     const close = values[i];
     if (close !== null && close !== undefined) {
-      closes[exchangeDate(seconds, meta.gmtoffset).slice(0, 7)] = Math.round(close * 100) / 100;
+      const month = exchangeDate(seconds, meta.gmtoffset).slice(0, 7);
+      closes[month] = Math.round(close * splitFactor(month) * 100) / 100;
     }
   });
 
@@ -91,9 +106,12 @@ type BrapiQuote = {
 
 /** Latest quote only: brapi's free plan doesn't cover long histories */
 async function fromBrapi(ticker: string, token: string) {
-  const response = await fetch(`${BRAPI_URL}/${ticker}?token=${encodeURIComponent(token)}`, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  const response = await fetchWithRetry(
+    `${BRAPI_URL}/${ticker}?token=${encodeURIComponent(token)}`,
+    () => ({
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    }),
+  );
   if (!response.ok) throw new Error(`brapi answered ${response.status} for ${ticker}`);
   const result = ((await response.json()) as BrapiQuote).results?.[0];
   if (!result) throw new Error(`brapi has no data for ${ticker}`);
@@ -122,10 +140,14 @@ async function refresh(ticker: string, cached: PriceDocument | null): Promise<Pr
   return doc;
 }
 
-/** Quote and monthly closes per ticker; tickers without any price are left out */
+/**
+ * Quote and monthly closes per ticker; tickers without any price are left out. A price that
+ * can't be fetched is only warned about for tickers in `warnFor` (all of them by default).
+ */
 export async function loadPrices(
   tickers: string[],
   warnings: string[],
+  warnFor: Set<string> = new Set(tickers),
 ): Promise<Map<string, MarketPrices>> {
   const cachedDocs = await Prices.find({ _id: { $in: tickers } }).toArray();
   const cached = new Map(cachedDocs.map((doc) => [doc._id, doc]));
@@ -138,6 +160,7 @@ export async function loadPrices(
         return await refresh(ticker, doc);
       } catch (error) {
         console.log(`[loadPrices ${ticker}]`, error);
+        if (!warnFor.has(ticker)) return doc;
         warnings.push(
           doc
             ? `Couldn't update the price of ${ticker}; using the one from ${doc.date.split('-').reverse().join('-')}.`

@@ -28,12 +28,11 @@ const summary = useInvestmentsSummary()
 const positions = usePositions()
 
 const assets = computed(() =>
-  (positions.data.value?.positions ?? []).map(({ _id, ticker, name, kind, broker }) => ({
+  (positions.data.value?.positions ?? []).map(({ _id, ticker, name, kind }) => ({
     _id,
     ticker,
     name,
     kind,
-    broker,
   })),
 )
 

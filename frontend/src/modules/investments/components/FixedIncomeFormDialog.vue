@@ -18,8 +18,8 @@ import { errorMessage } from '@/api/client'
 import { DATE_PICKER_FORMAT } from '@/lib/format'
 import { formatMoney, parseMoney, today } from '@/modules/debts/moneyInput'
 import { useCreateFixedIncome, useUpdateFixedIncome } from '../queries'
-import { BROKER_LABELS, FIXED_KIND_LABELS, INDEX_LABELS, rateLabel, toOptions } from '../palette'
-import type { Broker, FixedIncome, FixedIncomeKind, RateIndex } from '../types'
+import { TREASURY_BONDS, FIXED_KIND_LABELS, INDEX_LABELS, rateLabel, toOptions } from '../palette'
+import type { FixedIncome, FixedIncomeKind, RateIndex } from '../types'
 
 /** Add or edit a fixed-income application: its value follows its rate */
 const props = defineProps<{ investment: FixedIncome | null }>()
@@ -28,25 +28,27 @@ const show = defineModel<boolean>('show', { required: true })
 type FormModel = {
   name: string
   kind: FixedIncomeKind
-  broker: Broker
   index: RateIndex
   rate: number | null
   investedAt: string | null
   amount: number | null
   maturity: string | null
   taxFree: boolean
+  treasuryBond: string | null
+  bonds: number | null
 }
 
 const empty = (): FormModel => ({
   name: '',
   kind: 'cdb',
-  broker: 'btg',
   index: 'cdi',
   rate: null,
   investedAt: today(),
   amount: null,
   maturity: null,
   taxFree: false,
+  treasuryBond: null,
+  bonds: null,
 })
 
 const message = useMessage()
@@ -61,13 +63,14 @@ watch(show, (open) => {
     ? {
         name: i.name,
         kind: i.kind,
-        broker: i.broker,
         index: i.index,
         rate: i.rate,
         investedAt: i.investedAt,
         amount: i.amount,
         maturity: i.maturity,
         taxFree: i.taxFree,
+        treasuryBond: i.treasuryBond ?? null,
+        bonds: i.bonds ?? null,
       }
     : empty()
   formRef.value?.restoreValidation()
@@ -78,6 +81,16 @@ function onKindChange(kind: FixedIncomeKind) {
   model.value.kind = kind
   model.value.taxFree = kind === 'lci' || kind === 'lca'
   if (kind === 'tesouro' && model.value.index === 'cdi') model.value.index = 'selic'
+}
+
+const isTesouro = computed(() => model.value.kind === 'tesouro')
+const bondOptions = TREASURY_BONDS.map(({ value }) => ({ value, label: value }))
+
+// Each Tesouro bond follows one index
+function onBondChange(bond: string | null) {
+  model.value.treasuryBond = bond
+  const index = TREASURY_BONDS.find((b) => b.value === bond)?.index
+  if (index) model.value.index = index
 }
 
 const RATE_HINT: Record<RateIndex, { placeholder: string; suffix: string }> = {
@@ -105,10 +118,23 @@ const rules: FormRules = {
   },
   maturity: {
     trigger: 'change',
-    validator: (_rule, value: string | null) =>
-      !value || !model.value.investedAt || value > model.value.investedAt
+    validator: (_rule, value: string | null) => {
+      if (value && model.value.investedAt && value <= model.value.investedAt) {
+        return new Error('Must be after the investment date')
+      }
+      // The Treasury's prices are found by the bond and its maturity
+      if (isTesouro.value && model.value.treasuryBond && !value) {
+        return new Error('Tesouro bonds have a maturity, e.g. 15-05-2045')
+      }
+      return true
+    },
+  },
+  bonds: {
+    trigger: ['input', 'blur'],
+    validator: (_rule, value: number | null) =>
+      !isTesouro.value || !model.value.treasuryBond || (value !== null && value > 0)
         ? true
-        : new Error('Must be after the investment date'),
+        : new Error('How many bonds, e.g. 4,15'),
   },
 }
 
@@ -128,13 +154,15 @@ async function save() {
   const input = {
     name: m.name.trim(),
     kind: m.kind,
-    broker: m.broker,
     index: m.index,
     rate: m.rate as number,
     investedAt: m.investedAt as string,
     amount: m.amount as number,
     maturity: m.maturity,
     taxFree: m.taxFree,
+    // Only Tesouro bonds are valued at market
+    treasuryBond: isTesouro.value ? m.treasuryBond : null,
+    bonds: isTesouro.value && m.treasuryBond ? m.bonds : null,
   }
   try {
     if (props.investment) {
@@ -171,9 +199,6 @@ async function save() {
             :options="toOptions(FIXED_KIND_LABELS)"
             @update:value="onKindChange"
           />
-        </NFormItem>
-        <NFormItem label="Broker" path="broker" class="grow">
-          <NSelect v-model:value="model.broker" :options="toOptions(BROKER_LABELS)" />
         </NFormItem>
       </div>
       <div class="row">
@@ -226,10 +251,38 @@ async function save() {
           />
         </NFormItem>
       </div>
+      <div v-if="isTesouro" class="row">
+        <NFormItem label="Treasury bond" path="treasuryBond" class="grow">
+          <NSelect
+            :value="model.treasuryBond"
+            :options="bondOptions"
+            clearable
+            placeholder="Pick to value it at market price"
+            @update:value="onBondChange"
+          />
+        </NFormItem>
+        <NFormItem label="Bonds bought" path="bonds" class="bonds">
+          <NInputNumber
+            v-model:value="model.bonds"
+            :show-button="false"
+            :min="0"
+            :disabled="!model.treasuryBond"
+            placeholder="4,15"
+            class="full"
+          />
+        </NFormItem>
+      </div>
       <NCheckbox v-model:checked="model.taxFree">No income tax (LCI, LCA)</NCheckbox>
       <p class="hint">
-        Its value is worked out every day from Banco Central's CDI, Selic or IPCA, before income
-        tax. On its maturity date the money counts as paid back.
+        <template v-if="isTesouro && model.treasuryBond">
+          Valued at the Treasury's selling price every day: bonds × price, what you'd get selling it
+          now, before income tax.
+        </template>
+        <template v-else>
+          Its value is worked out every day from Banco Central's CDI, Selic or IPCA, before income
+          tax.
+        </template>
+        On its maturity date the money counts as paid back.
       </p>
       <button type="submit" hidden />
     </NForm>
@@ -258,6 +311,10 @@ async function save() {
 }
 
 .date {
+  width: 150px;
+}
+
+.bonds {
   width: 150px;
 }
 

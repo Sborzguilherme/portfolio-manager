@@ -1,4 +1,5 @@
 import { getDbClient } from '../../../db';
+import { fetchWithRetry } from './http';
 import { DailySeries, MonthlySeries, Rates } from '../fixedIncome';
 import { today } from '../money';
 
@@ -35,7 +36,7 @@ function addYears(date: string, years: number): string {
 
 async function fetchWindow(name: SeriesName, from: string, to: string) {
   const url = `${API_URL}.${SERIES[name]}/dados?formato=json&dataInicial=${toApiDate(from)}&dataFinal=${toApiDate(to)}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const response = await fetchWithRetry(url, () => ({ signal: AbortSignal.timeout(TIMEOUT_MS) }));
   // A window without any published rate (e.g. a weekend) comes back as a 404
   if (response.status === 404) return {};
   if (!response.ok) throw new Error(`Banco Central answered ${response.status} for ${name}`);

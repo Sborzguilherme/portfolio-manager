@@ -15,7 +15,7 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { useDeleteFixedIncome, useDeleteRedemption, useFixedIncome } from '../queries'
-import { BROKER_LABELS, FIXED_KIND_LABELS, rateLabel } from '../palette'
+import { FIXED_KIND_LABELS, rateLabel } from '../palette'
 import type { FixedIncome, FixedIncomeStatus } from '../types'
 import FixedIncomeFormDialog from '../components/FixedIncomeFormDialog.vue'
 import GainText from '../components/GainText.vue'
@@ -104,11 +104,13 @@ function renderDetail(row: FixedIncome) {
     ]),
     h('p', { class: 'detail-note' }, [
       row.taxFree ? 'No income tax. ' : 'Values before income tax. ',
-      row.ratesUntil
-        ? `Rates published up to ${formatDate(row.ratesUntil)}.`
-        : 'A fixed rate: it grows every business day.',
-      row.kind === 'tesouro'
-        ? ' Tesouro is valued on its rate, not at its market price, so it can differ a little from your broker.'
+      row.pricing === 'market'
+        ? `${row.bonds?.toLocaleString('pt-BR')} bonds at the Treasury's selling price of ${formatDate(row.priceDate!)}.`
+        : row.ratesUntil
+          ? `Rates published up to ${formatDate(row.ratesUntil)}.`
+          : 'A fixed rate: it grows every business day.',
+      row.kind === 'tesouro' && row.pricing === 'curve'
+        ? ' Valued on its contracted rate: add the Treasury bond and how many bonds to value it at market price, like your broker.'
         : '',
     ]),
     redemptions.length
@@ -159,7 +161,7 @@ const columns = computed<DataTableColumns<FixedIncome>>(() => [
         h(
           'span',
           { class: 'sub' },
-          `${FIXED_KIND_LABELS[row.kind]} · ${BROKER_LABELS[row.broker]}${row.taxFree ? ' · tax free' : ''}`,
+          `${FIXED_KIND_LABELS[row.kind]}${row.taxFree ? ' · tax free' : ''}`,
         ),
       ]),
   },
@@ -217,7 +219,10 @@ const rowProps = (row: FixedIncome) => ({
 </script>
 
 <template>
-  <PageHeader title="Fixed income" subtitle="CDBs, LCIs, LCAs and Tesouro, valued on their rates">
+  <PageHeader
+    title="Fixed income"
+    subtitle="CDBs, LCIs, LCAs and Tesouro: Tesouro at market price, the rest on its rate"
+  >
     <template #actions>
       <NButton type="primary" @click="formDialog = { show: true, investment: null }">
         <template #icon>

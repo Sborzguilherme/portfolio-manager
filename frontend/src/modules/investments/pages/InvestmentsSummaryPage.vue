@@ -104,8 +104,9 @@ const hasIncome = computed(() => !!summary.value?.income.some((m) => m.total > 0
       <NSkeleton v-if="isPending" height="300px" />
       <NetWorthChart v-else-if="summary" :months="summary.netWorth" />
       <p class="hint">
-        Value at the end of each month: stocks, FIIs and ETFs at that month's close, fixed income on
-        its rate's curve, before tax. The dashed line is what the holdings of that month cost.
+        Value at the end of each month: stocks, FIIs, ETFs and Tesouro at that month's market price,
+        other fixed income on its rate, before tax. The dashed line is what the holdings of that
+        month cost.
       </p>
     </NCard>
 

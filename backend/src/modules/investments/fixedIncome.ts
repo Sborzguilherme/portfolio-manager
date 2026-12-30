@@ -1,3 +1,4 @@
+import { BondPrices } from './market/treasury';
 import { monthOf, monthsBetween, roundMoney, sum } from './money';
 import { FixedIncome, FixedIncomeDto, FixedIncomeStatus } from './types';
 
@@ -126,21 +127,45 @@ export function maturityPayout(curves: RateCurves, investment: FixedIncome): num
   return curveValue(curves, investment, investment.maturity);
 }
 
-export type FixedIncomeValue = { value: number; invested: number };
+export type FixedIncomeValue = { value: number; invested: number; priceDate: string | null };
 
-/** Value and what's still invested on a date: 0 before it was made and once it's over */
+/** A bond's selling price on a date: the latest one for today, a month's last one before that */
+function bondPriceAt(prices: BondPrices, date: string): number | null {
+  if (date >= prices.date) return prices.price;
+  const month = monthOf(date);
+  const exact = prices.closes.get(month);
+  if (exact !== undefined) return exact;
+  const earlier = [...prices.closes.keys()].filter((m) => m < month).sort();
+  return earlier.length ? prices.closes.get(earlier.at(-1)!)! : null;
+}
+
+/**
+ * Value and what's still invested on a date: 0 before it was made and once it's over. With
+ * the Treasury's prices for a Tesouro bond and its number of bonds, it's valued at market:
+ * bonds still held × selling price. Partial redemptions take bonds out in proportion to the
+ * money they took out on the curve.
+ */
 export function valueAt(
   curves: RateCurves,
   investment: FixedIncome,
   date: string,
+  market?: BondPrices,
 ): FixedIncomeValue {
   if (date < investment.investedAt || statusAt(investment, date) !== 'open') {
-    return { value: 0, invested: 0 };
+    return { value: 0, invested: 0, priceDate: null };
   }
   const redeemed = sum(investment.redemptions.filter((r) => r.date <= date).map((r) => r.amount));
+  const invested = Math.max(investment.amount - redeemed, 0);
+  const onCurve = curveValue(curves, investment, date);
+
+  const price = market && investment.bonds ? bondPriceAt(market, date) : null;
+  if (price === null || !investment.bonds) return { value: onCurve, invested, priceDate: null };
+  const grown = investment.amount * curves.factor(investment, investment.investedAt, date);
+  const stillHeld = grown > 0 ? onCurve / grown : 1;
   return {
-    value: curveValue(curves, investment, date),
-    invested: Math.max(investment.amount - redeemed, 0),
+    value: investment.bonds * stillHeld * price,
+    invested,
+    priceDate: date >= market!.date ? market!.date : date,
   };
 }
 
@@ -148,9 +173,10 @@ export function fixedIncomeDto(
   curves: RateCurves,
   investment: FixedIncome,
   date: string,
+  market?: BondPrices,
 ): FixedIncomeDto {
   const status = statusAt(investment, date);
-  const { value, invested } = valueAt(curves, investment, date);
+  const { value, invested, priceDate } = valueAt(curves, investment, date, market);
   const paidBack =
     sum(investment.redemptions.map((r) => r.amount)) +
     (status === 'matured' ? maturityPayout(curves, investment) : 0);
@@ -162,5 +188,7 @@ export function fixedIncomeDto(
     invested: roundMoney(invested),
     gain: roundMoney(value + paidBack - investment.amount),
     ratesUntil: curves.ratesUntil(investment.index),
+    pricing: priceDate ? 'market' : 'curve',
+    priceDate,
   };
 }

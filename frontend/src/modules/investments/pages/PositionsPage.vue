@@ -17,7 +17,7 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency } from '@/lib/format'
 import { useDeleteAsset, useDeleteIncome, useDeleteTrade, usePositions } from '../queries'
-import { BROKER_LABELS, KIND_LABELS, formatPercent } from '../palette'
+import { KIND_LABELS, formatPercent } from '../palette'
 import type { AssetKind, Income, Position, Trade } from '../types'
 import AssetDetail from '../components/AssetDetail.vue'
 import AssetFormDialog from '../components/AssetFormDialog.vue'
@@ -34,12 +34,11 @@ const expanded = ref<string[]>([])
 
 const positions = computed(() => data.value?.positions ?? [])
 const assets = computed(() =>
-  positions.value.map(({ _id, ticker, name, kind, broker }) => ({
+  positions.value.map(({ _id, ticker, name, kind }) => ({
     _id,
     ticker,
     name,
     kind,
-    broker,
   })),
 )
 const soldCount = computed(() => positions.value.filter((p) => p.quantity === 0).length)
@@ -126,7 +125,7 @@ const columns = computed<DataTableColumns<Position>>(() => [
   {
     title: 'Class',
     key: 'kind',
-    render: (row) => `${KIND_LABELS[row.kind]} · ${BROKER_LABELS[row.broker]}`,
+    render: (row) => KIND_LABELS[row.kind],
   },
   {
     title: 'Qty',

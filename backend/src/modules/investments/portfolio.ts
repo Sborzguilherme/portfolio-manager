@@ -1,6 +1,7 @@
 import * as InvestmentsModel from './model';
 import { RateCurves, fixedIncomeDto, valueAt } from './fixedIncome';
 import { loadPrices, MarketPrices } from './market/prices';
+import { BondPrices, bondId, BondKey, loadBondPrices } from './market/treasury';
 import { loadRates, SeriesName } from './market/rates';
 import { monthEnd, monthOf, monthsBetween, roundMoney, sum, today } from './money';
 import { holdingAt, lastTradePrice, positionOf } from './positions';
@@ -8,7 +9,6 @@ import {
   AllocationSlice,
   Asset,
   AssetClass,
-  Broker,
   FixedIncome,
   FixedIncomeDto,
   Income,
@@ -26,7 +26,6 @@ const CLASS_LABELS: Record<AssetClass, string> = {
   fii: 'FIIs',
   etf: 'ETFs',
 };
-const BROKER_LABELS: Record<Broker, string> = { btg: 'BTG Pactual', itau: 'Itaú', other: 'Other' };
 const INCOME_KINDS: IncomeKind[] = ['dividend', 'jcp', 'fii-income', 'other'];
 const INCOME_MONTHS = 12;
 
@@ -45,11 +44,20 @@ export type Portfolio = {
   incomes: Income[];
   fixedIncomes: FixedIncome[];
   prices: Map<string, MarketPrices>;
+  /** Treasury prices per fixed-income id, for Tesouro bonds valued at market */
+  bondPrices: Map<string, BondPrices>;
   curves: RateCurves;
   positions: PositionDto[];
   fixedIncomeDtos: FixedIncomeDto[];
   warnings: string[];
 };
+
+/** The Treasury bond a Tesouro application is, when it has what market pricing needs */
+export function bondOf(investment: FixedIncome): BondKey | null {
+  if (investment.kind !== 'tesouro' || !investment.treasuryBond || !investment.bonds) return null;
+  if (!investment.maturity) return null;
+  return { title: investment.treasuryBond, maturity: investment.maturity };
+}
 
 /** The first 'YYYY-MM-DD' each index is needed from */
 function neededRates(fixedIncomes: FixedIncome[]): Partial<Record<SeriesName, string>> {
@@ -82,11 +90,27 @@ export async function loadPortfolio(date = today()): Promise<Portfolio> {
   const tradedTickers = assets
     .filter((asset) => trades.some((t) => t.assetId === asset._id))
     .map((asset) => asset.ticker);
-  const [prices, rates] = await Promise.all([
-    loadPrices(tradedTickers, warnings),
+  // A missing price only matters for what's still held; sold assets just need their history
+  const heldTickers = new Set(
+    assets
+      .filter((asset) => holdingAt(trades.filter((t) => t.assetId === asset._id)).quantity > 0)
+      .map((asset) => asset.ticker),
+  );
+  const [prices, rates, treasury] = await Promise.all([
+    loadPrices(tradedTickers, warnings, heldTickers),
     loadRates(neededRates(fixedIncomes), warnings),
+    loadBondPrices(
+      fixedIncomes.map(bondOf).filter((bond): bond is BondKey => bond !== null),
+      warnings,
+    ),
   ]);
   const curves = new RateCurves(rates);
+  const bondPrices = new Map<string, BondPrices>();
+  for (const investment of fixedIncomes) {
+    const bond = bondOf(investment);
+    const market = bond && treasury.get(bondId(bond));
+    if (market) bondPrices.set(investment._id, market);
+  }
 
   const positions = assets.map((asset) =>
     positionOf(
@@ -96,7 +120,9 @@ export async function loadPortfolio(date = today()): Promise<Portfolio> {
       prices.get(asset.ticker)?.quote ?? null,
     ),
   );
-  const fixedIncomeDtos = fixedIncomes.map((f) => fixedIncomeDto(curves, f, date));
+  const fixedIncomeDtos = fixedIncomes.map((f) =>
+    fixedIncomeDto(curves, f, date, bondPrices.get(f._id)),
+  );
 
   return {
     date,
@@ -105,6 +131,7 @@ export async function loadPortfolio(date = today()): Promise<Portfolio> {
     incomes,
     fixedIncomes,
     prices,
+    bondPrices,
     curves,
     positions,
     fixedIncomeDtos,
@@ -123,7 +150,7 @@ function closeAt(closes: Map<string, number> | undefined, month: string): number
 
 /** Value and cost of everything held at the end of each month since the first investment */
 function netWorthOf(portfolio: Portfolio): NetWorthMonth[] {
-  const { date, assets, trades, fixedIncomes, prices, curves } = portfolio;
+  const { date, assets, trades, fixedIncomes, prices, bondPrices, curves } = portfolio;
   const starts = [...trades.map((t) => t.date), ...fixedIncomes.map((f) => f.investedAt)];
   if (!starts.length) return [];
 
@@ -146,7 +173,12 @@ function netWorthOf(portfolio: Portfolio): NetWorthMonth[] {
       invested += cost;
     }
     for (const investment of fixedIncomes) {
-      const { value, invested: stillInvested } = valueAt(curves, investment, end);
+      const { value, invested: stillInvested } = valueAt(
+        curves,
+        investment,
+        end,
+        bondPrices.get(investment._id),
+      );
       byClass['fixed-income'] += value;
       invested += stillInvested;
     }
@@ -204,13 +236,11 @@ export function summaryOf(portfolio: Portfolio): InvestmentsSummary {
     ...held.map((p) => ({
       asset: p.ticker,
       kind: p.kind as AssetClass,
-      broker: p.broker,
       value: p.value,
     })),
     ...open.map((f) => ({
       asset: f.name,
       kind: 'fixed-income' as AssetClass,
-      broker: f.broker,
       value: f.value,
     })),
   ];
@@ -227,9 +257,6 @@ export function summaryOf(portfolio: Portfolio): InvestmentsSummary {
     allocation: {
       byClass: slices(
         items.map((i) => ({ key: i.kind, label: CLASS_LABELS[i.kind], value: i.value })),
-      ),
-      byBroker: slices(
-        items.map((i) => ({ key: i.broker, label: BROKER_LABELS[i.broker], value: i.value })),
       ),
       byAsset: slices(items.map((i) => ({ key: i.asset, label: i.asset, value: i.value }))),
     },

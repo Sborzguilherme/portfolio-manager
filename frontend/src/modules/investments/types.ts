@@ -1,7 +1,6 @@
 // Mirrors backend/src/modules/investments/types.ts
 
 export type AssetKind = 'stock' | 'fii' | 'etf'
-export type Broker = 'btg' | 'itau' | 'other'
 /** Allocation classes: the exchange-traded kinds plus fixed income */
 export type AssetClass = AssetKind | 'fixed-income'
 export type IncomeKind = 'dividend' | 'jcp' | 'fii-income' | 'other'
@@ -35,7 +34,6 @@ export type InvestmentsSummary = {
   }
   allocation: {
     byClass: AllocationSlice[]
-    byBroker: AllocationSlice[]
     byAsset: AllocationSlice[]
   }
   netWorth: NetWorthMonth[]
@@ -54,7 +52,6 @@ export type Asset = {
   ticker: string
   name: string
   kind: AssetKind
-  broker: Broker
 }
 
 /** 'bonus' adds shares from a split or bonus issue at the given price, 0 for a split */
@@ -113,7 +110,6 @@ export type FixedIncome = {
   _id: string
   name: string
   kind: FixedIncomeKind
-  broker: Broker
   index: RateIndex
   rate: number
   /** 'YYYY-MM-DD' */
@@ -123,6 +119,10 @@ export type FixedIncome = {
   taxFree: boolean
   redemptions: Redemption[]
   closedAt: string | null
+  /** Tesouro: the Treasury's name for the bond ('Tesouro IPCA+'); with `bonds`, valued at market */
+  treasuryBond: string | null
+  /** Tesouro: how many bonds were bought */
+  bonds: number | null
   status: FixedIncomeStatus
   /** Value today on the rate's curve, before tax; 0 once it's over */
   value: number
@@ -131,6 +131,10 @@ export type FixedIncome = {
   gain: number
   /** Last day the index has a published rate for; null for a fixed rate */
   ratesUntil: string | null
+  /** 'market': a Tesouro bond at the Treasury's selling price; 'curve': on its contracted rate */
+  pricing: 'market' | 'curve'
+  /** 'YYYY-MM-DD' of the Treasury price used */
+  priceDate: string | null
 }
 
 export type IncomeEntry = Income & { ticker: string; assetKind: AssetKind }
@@ -140,6 +144,15 @@ export type TradeInput = Omit<Trade, '_id'>
 export type IncomeInput = Omit<Income, '_id'>
 export type FixedIncomeInput = Pick<
   FixedIncome,
-  'name' | 'kind' | 'broker' | 'index' | 'rate' | 'investedAt' | 'amount' | 'maturity' | 'taxFree'
+  | 'name'
+  | 'kind'
+  | 'index'
+  | 'rate'
+  | 'investedAt'
+  | 'amount'
+  | 'maturity'
+  | 'taxFree'
+  | 'treasuryBond'
+  | 'bonds'
 >
 export type RedemptionInput = { date: string; amount: number; final?: boolean }

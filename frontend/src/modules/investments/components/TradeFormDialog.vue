@@ -19,8 +19,8 @@ import { errorMessage } from '@/api/client'
 import { DATE_PICKER_FORMAT, formatCurrency } from '@/lib/format'
 import { formatMoney, parseMoney, today } from '@/modules/debts/moneyInput'
 import { useCreateAsset, useCreateTrade, useUpdateTrade } from '../queries'
-import { BROKER_LABELS, KIND_LABELS, SIDE_LABELS, toOptions } from '../palette'
-import type { Asset, AssetKind, Broker, Trade, TradeSide } from '../types'
+import { KIND_LABELS, SIDE_LABELS, toOptions } from '../palette'
+import type { Asset, AssetKind, Trade, TradeSide } from '../types'
 
 /** Record a buy, a sell or shares from a split, for an asset you have or a new one */
 const props = defineProps<{
@@ -40,7 +40,6 @@ type FormModel = {
   ticker: string
   name: string
   kind: AssetKind
-  broker: Broker
   date: string | null
   side: TradeSide
   quantity: number | null
@@ -53,7 +52,6 @@ const empty = (): FormModel => ({
   ticker: '',
   name: '',
   kind: 'stock',
-  broker: 'btg',
   date: today(),
   side: 'buy',
   quantity: null,
@@ -141,7 +139,6 @@ async function save() {
         ticker: m.ticker.trim().toUpperCase(),
         name: m.name.trim(),
         kind: m.kind,
-        broker: m.broker,
       })
       assetId = asset._id
       ticker = asset.ticker
@@ -200,9 +197,6 @@ async function save() {
         <div class="row">
           <NFormItem label="Kind" path="kind" class="grow">
             <NSelect v-model:value="model.kind" :options="toOptions(KIND_LABELS)" />
-          </NFormItem>
-          <NFormItem label="Broker" path="broker" class="grow">
-            <NSelect v-model:value="model.broker" :options="toOptions(BROKER_LABELS)" />
           </NFormItem>
         </div>
       </div>

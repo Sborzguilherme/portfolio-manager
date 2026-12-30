@@ -1,6 +1,5 @@
 /** What an exchange-traded asset is, which decides where it shows up in the allocation */
 export type AssetKind = 'stock' | 'fii' | 'etf';
-export type Broker = 'btg' | 'itau' | 'other';
 /** Allocation classes: the exchange-traded kinds plus fixed income */
 export type AssetClass = AssetKind | 'fixed-income';
 
@@ -11,7 +10,6 @@ export type Asset = {
   ticker: string;
   name: string;
   kind: AssetKind;
-  broker: Broker;
 };
 
 /**
@@ -65,7 +63,6 @@ export type FixedIncome = {
   _id: string;
   name: string;
   kind: FixedIncomeKind;
-  broker: Broker;
   index: RateIndex;
   rate: number;
   /** 'YYYY-MM-DD' */
@@ -78,6 +75,12 @@ export type FixedIncome = {
   redemptions: Redemption[];
   /** 'YYYY-MM-DD' when it was redeemed in full before maturity */
   closedAt: string | null;
+  /**
+   * Tesouro only: the bond as the Treasury names it ('Tesouro IPCA+') and how many were
+   * bought. With both (and a maturity), it's valued at the Treasury's market price.
+   */
+  treasuryBond: string | null;
+  bonds: number | null;
 };
 
 export type AssetInput = Omit<Asset, '_id'>;
@@ -122,6 +125,10 @@ export type FixedIncomeDto = FixedIncome & {
   gain: number;
   /** 'YYYY-MM-DD', the last day the index has a published rate for; null for 'pre' */
   ratesUntil: string | null;
+  /** 'market': a Tesouro bond at the Treasury's price; 'curve': on its contracted rate */
+  pricing: 'market' | 'curve';
+  /** 'YYYY-MM-DD' of the market price used */
+  priceDate: string | null;
 };
 
 export type IncomeDto = Income & { ticker: string; assetKind: AssetKind };
@@ -155,7 +162,6 @@ export type InvestmentsSummary = {
   };
   allocation: {
     byClass: AllocationSlice[];
-    byBroker: AllocationSlice[];
     byAsset: AllocationSlice[];
   };
   netWorth: NetWorthMonth[];
