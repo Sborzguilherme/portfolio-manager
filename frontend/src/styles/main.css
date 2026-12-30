@@ -18,6 +18,9 @@
   --pm-up-soft: rgba(220, 38, 38, 0.1);
   --pm-down: #047857;
   --pm-down-soft: rgba(4, 120, 87, 0.1);
+  /* Investments went up (good) or down (bad): the same inks, the other way around */
+  --pm-gain: var(--pm-down);
+  --pm-loss: var(--pm-up);
 }
 
 :root[data-theme='dark'] {

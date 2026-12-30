@@ -40,7 +40,7 @@ export const navRoutes: NavRoute[] = [
   {
     path: '/investments',
     name: 'investments',
-    component: () => import('@/modules/investments/pages/InvestmentsPage.vue'),
+    component: () => import('@/modules/investments/pages/InvestmentsSummaryPage.vue'),
     meta: { title: 'Investments', icon: TrendingUpOutline },
   },
   {
