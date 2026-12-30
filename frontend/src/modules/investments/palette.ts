@@ -81,6 +81,7 @@ export const FIXED_KIND_LABELS: Record<FixedIncomeKind, string> = {
   lca: 'LCA',
   tesouro: 'Tesouro',
   debenture: 'Debenture',
+  fund: 'Fund',
   other: 'Other',
 }
 export const INDEX_LABELS: Record<RateIndex, string> = {
@@ -114,3 +115,15 @@ export function rateLabel({ index, rate }: { index: RateIndex; rate: number }) {
 
 export const toOptions = <K extends string>(labels: Record<K, string>) =>
   (Object.entries(labels) as [K, string][]).map(([value, label]) => ({ value, label }))
+
+/** Bonds or fund quotas: up to 8 decimals, as brokers show them ('21.414,109627') */
+export const formatQuantity = (quantity: number) =>
+  quantity.toLocaleString('pt-BR', { maximumFractionDigits: 8 })
+
+/** What's typed in a quantity field: '21.414,10962700' or '4,15' or '4.15' */
+export function parseQuantity(text: string): number | null {
+  const clean = text.trim()
+  if (!clean) return null
+  const number = Number(clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean)
+  return Number.isFinite(number) ? number : null
+}

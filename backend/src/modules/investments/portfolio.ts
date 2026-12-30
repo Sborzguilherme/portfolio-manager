@@ -2,6 +2,7 @@ import * as InvestmentsModel from './model';
 import { RateCurves, fixedIncomeDto, valueAt } from './fixedIncome';
 import { loadPrices, MarketPrices } from './market/prices';
 import { BondPrices, bondId, BondKey, loadBondPrices } from './market/treasury';
+import { loadFundQuotas } from './market/funds';
 import { loadRates, SeriesName } from './market/rates';
 import { monthEnd, monthOf, monthsBetween, roundMoney, sum, today } from './money';
 import { holdingAt, lastTradePrice, positionOf } from './positions';
@@ -44,7 +45,7 @@ export type Portfolio = {
   incomes: Income[];
   fixedIncomes: FixedIncome[];
   prices: Map<string, MarketPrices>;
-  /** Treasury prices per fixed-income id, for Tesouro bonds valued at market */
+  /** Market prices per fixed-income id: the Treasury's for Tesouro, the CVM's quota for funds */
   bondPrices: Map<string, BondPrices>;
   curves: RateCurves;
   positions: PositionDto[];
@@ -57,6 +58,37 @@ export function bondOf(investment: FixedIncome): BondKey | null {
   if (investment.kind !== 'tesouro' || !investment.treasuryBond || !investment.bonds) return null;
   if (!investment.maturity) return null;
   return { title: investment.treasuryBond, maturity: investment.maturity };
+}
+
+/** The fund an application is, when it has what quota pricing needs */
+function fundOf(investment: FixedIncome): string | null {
+  if (investment.kind !== 'fund' || !investment.fundCnpj || !investment.bonds) return null;
+  return investment.fundCnpj;
+}
+
+/** Market prices per fixed-income id, for those valued at market (Tesouro bonds and funds) */
+export async function loadMarket(
+  fixedIncomes: FixedIncome[],
+  warnings: string[],
+): Promise<Map<string, BondPrices>> {
+  const funds = fixedIncomes
+    .filter((f) => fundOf(f))
+    .map((f) => ({ cnpj: f.fundCnpj!, since: f.investedAt }));
+  const [treasury, quotas] = await Promise.all([
+    loadBondPrices(
+      fixedIncomes.map(bondOf).filter((bond): bond is BondKey => bond !== null),
+      warnings,
+    ),
+    loadFundQuotas(funds, warnings),
+  ]);
+  const market = new Map<string, BondPrices>();
+  for (const investment of fixedIncomes) {
+    const bond = bondOf(investment);
+    const fund = fundOf(investment);
+    const prices = bond ? treasury.get(bondId(bond)) : fund ? quotas.get(fund) : undefined;
+    if (prices) market.set(investment._id, prices);
+  }
+  return market;
 }
 
 /** The first 'YYYY-MM-DD' each index is needed from */
@@ -96,21 +128,12 @@ export async function loadPortfolio(date = today()): Promise<Portfolio> {
       .filter((asset) => holdingAt(trades.filter((t) => t.assetId === asset._id)).quantity > 0)
       .map((asset) => asset.ticker),
   );
-  const [prices, rates, treasury] = await Promise.all([
+  const [prices, rates, bondPrices] = await Promise.all([
     loadPrices(tradedTickers, warnings, heldTickers),
     loadRates(neededRates(fixedIncomes), warnings),
-    loadBondPrices(
-      fixedIncomes.map(bondOf).filter((bond): bond is BondKey => bond !== null),
-      warnings,
-    ),
+    loadMarket(fixedIncomes, warnings),
   ]);
   const curves = new RateCurves(rates);
-  const bondPrices = new Map<string, BondPrices>();
-  for (const investment of fixedIncomes) {
-    const bond = bondOf(investment);
-    const market = bond && treasury.get(bondId(bond));
-    if (market) bondPrices.set(investment._id, market);
-  }
 
   const positions = assets.map((asset) =>
     positionOf(

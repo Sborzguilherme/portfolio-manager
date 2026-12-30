@@ -99,7 +99,7 @@ export type Position = Asset & {
   incomes: Income[]
 }
 
-export type FixedIncomeKind = 'cdb' | 'lci' | 'lca' | 'tesouro' | 'debenture' | 'other'
+export type FixedIncomeKind = 'cdb' | 'lci' | 'lca' | 'tesouro' | 'debenture' | 'fund' | 'other'
 /** 'cdi'/'selic': % of the index; 'ipca': IPCA + rate; 'pre': fixed rate a year */
 export type RateIndex = 'cdi' | 'selic' | 'ipca' | 'pre'
 export type FixedIncomeStatus = 'open' | 'matured' | 'redeemed'
@@ -121,7 +121,9 @@ export type FixedIncome = {
   closedAt: string | null
   /** Tesouro: the Treasury's name for the bond ('Tesouro IPCA+'); with `bonds`, valued at market */
   treasuryBond: string | null
-  /** Tesouro: how many bonds were bought */
+  /** Funds: the fund's CNPJ, digits only; with `bonds`, valued at the CVM's quota */
+  fundCnpj: string | null
+  /** How many Tesouro bonds, or fund quotas, were bought */
   bonds: number | null
   status: FixedIncomeStatus
   /** Value today on the rate's curve, before tax; 0 once it's over */
@@ -153,6 +155,7 @@ export type FixedIncomeInput = Pick<
   | 'maturity'
   | 'taxFree'
   | 'treasuryBond'
+  | 'fundCnpj'
   | 'bonds'
 >
 export type RedemptionInput = { date: string; amount: number; final?: boolean }

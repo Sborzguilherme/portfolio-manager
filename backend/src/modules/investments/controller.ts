@@ -6,8 +6,7 @@ import * as InvestmentsModel from './model';
 import { fixedIncomeDto, RateCurves } from './fixedIncome';
 import { loadRates } from './market/rates';
 import { today } from './money';
-import { bondOf, loadPortfolio, summaryOf } from './portfolio';
-import { bondId, loadBondPrices } from './market/treasury';
+import { loadMarket, loadPortfolio, summaryOf } from './portfolio';
 import {
   createAssetSchema,
   createRedemptionSchema,
@@ -58,13 +57,8 @@ async function fixedIncomeResponse(investment: FixedIncome) {
   if (investment.index !== 'cdi' && investment.index !== 'pre') {
     needed[investment.index] = investment.investedAt;
   }
-  const bond = bondOf(investment);
-  const [rates, bondPrices] = await Promise.all([
-    loadRates(needed, []),
-    loadBondPrices(bond ? [bond] : [], []),
-  ]);
-  const market = bond ? bondPrices.get(bondId(bond)) : undefined;
-  return fixedIncomeDto(new RateCurves(rates), investment, today(), market);
+  const [rates, market] = await Promise.all([loadRates(needed, []), loadMarket([investment], [])]);
+  return fixedIncomeDto(new RateCurves(rates), investment, today(), market.get(investment._id));
 }
 
 // Summary and lists
@@ -181,8 +175,9 @@ export const createFixedIncome = handle('createFixedIncome', async (req, res) =>
   const [investment] = await InvestmentsModel.fixedIncomes.insertMany([
     {
       ...input,
-      // Optional in the API: only Tesouro bonds valued at market have them
+      // Optional in the API: only Tesouro bonds and funds valued at market have them
       treasuryBond: input.treasuryBond ?? null,
+      fundCnpj: input.fundCnpj ?? null,
       bonds: input.bonds ?? null,
       redemptions: [],
       closedAt: null,
@@ -315,6 +310,7 @@ export const importInvestments = handle('importInvestments', async (req, res) =>
   const fixedIncomes = data.fixedIncome.map((f) => ({
     ...f,
     treasuryBond: f.treasuryBond ?? null,
+    fundCnpj: f.fundCnpj ?? null,
     bonds: f.bonds ?? null,
     redemptions: InvestmentsModel.sortRedemptions(
       (f.redemptions ?? []).map((r) => ({ ...r, _id: InvestmentsModel.newRedemptionId() })),

@@ -38,7 +38,7 @@ const incomeBody = z.object({ assetId: objectIdSchema, ...incomeFields }).strict
 const fixedIncomeBody = z
   .object({
     name: z.string().trim().min(1),
-    kind: z.enum(['cdb', 'lci', 'lca', 'tesouro', 'debenture', 'other']),
+    kind: z.enum(['cdb', 'lci', 'lca', 'tesouro', 'debenture', 'fund', 'other']),
     index: z.enum(['cdi', 'selic', 'ipca', 'pre']),
     rate: z.number().nonnegative(),
     investedAt: dateSchema,
@@ -47,6 +47,12 @@ const fixedIncomeBody = z
     taxFree: z.boolean(),
     // Tesouro at market price: the Treasury's name for the bond and how many were bought
     treasuryBond: z.string().trim().min(1).nullable().optional(),
+    // A fund at its quota: its CNPJ (14 digits) and how many quotas were bought
+    fundCnpj: z
+      .string()
+      .regex(/^\d{14}$/, 'A CNPJ has 14 digits')
+      .nullable()
+      .optional(),
     bonds: positive.nullable().optional(),
   })
   .strict();

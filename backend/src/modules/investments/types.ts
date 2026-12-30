@@ -44,7 +44,7 @@ export type Income = {
   amount: number;
 };
 
-export type FixedIncomeKind = 'cdb' | 'lci' | 'lca' | 'tesouro' | 'debenture' | 'other';
+export type FixedIncomeKind = 'cdb' | 'lci' | 'lca' | 'tesouro' | 'debenture' | 'fund' | 'other';
 /**
  * What the rate is applied to: 'cdi'/'selic' take a % of the index (110 = 110% of CDI),
  * 'ipca' is IPCA plus a real rate (6 = IPCA + 6% a year), 'pre' a fixed rate (12 = 12% a year)
@@ -76,10 +76,13 @@ export type FixedIncome = {
   /** 'YYYY-MM-DD' when it was redeemed in full before maturity */
   closedAt: string | null;
   /**
-   * Tesouro only: the bond as the Treasury names it ('Tesouro IPCA+') and how many were
-   * bought. With both (and a maturity), it's valued at the Treasury's market price.
+   * Tesouro only: the bond as the Treasury names it ('Tesouro IPCA+'). With `bonds` (and a
+   * maturity), it's valued at the Treasury's market price.
    */
   treasuryBond: string | null;
+  /** Funds only: the fund's CNPJ, digits only. With `bonds`, it's valued at the CVM's quota */
+  fundCnpj: string | null;
+  /** How many Tesouro bonds, or fund quotas, were bought */
   bonds: number | null;
 };
 

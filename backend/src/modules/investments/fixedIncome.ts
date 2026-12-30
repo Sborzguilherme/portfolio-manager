@@ -129,7 +129,7 @@ export function maturityPayout(curves: RateCurves, investment: FixedIncome): num
 
 export type FixedIncomeValue = { value: number; invested: number; priceDate: string | null };
 
-/** A bond's selling price on a date: the latest one for today, a month's last one before that */
+/** A bond's selling price (or a fund's quota) on a date: the latest for today, a month's last before */
 function bondPriceAt(prices: BondPrices, date: string): number | null {
   if (date >= prices.date) return prices.price;
   const month = monthOf(date);
@@ -141,9 +141,9 @@ function bondPriceAt(prices: BondPrices, date: string): number | null {
 
 /**
  * Value and what's still invested on a date: 0 before it was made and once it's over. With
- * the Treasury's prices for a Tesouro bond and its number of bonds, it's valued at market:
- * bonds still held × selling price. Partial redemptions take bonds out in proportion to the
- * money they took out on the curve.
+ * market prices and a number of bonds (the Treasury's for a Tesouro bond, the CVM's quota for
+ * a fund), it's valued at market: bonds or quotas still held × price. Partial redemptions take
+ * them out in proportion to the money they took out on the curve.
  */
 export function valueAt(
   curves: RateCurves,

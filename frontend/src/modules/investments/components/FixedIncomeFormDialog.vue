@@ -18,7 +18,15 @@ import { errorMessage } from '@/api/client'
 import { DATE_PICKER_FORMAT } from '@/lib/format'
 import { formatMoney, parseMoney, today } from '@/modules/debts/moneyInput'
 import { useCreateFixedIncome, useUpdateFixedIncome } from '../queries'
-import { TREASURY_BONDS, FIXED_KIND_LABELS, INDEX_LABELS, rateLabel, toOptions } from '../palette'
+import {
+  TREASURY_BONDS,
+  FIXED_KIND_LABELS,
+  INDEX_LABELS,
+  formatQuantity,
+  parseQuantity,
+  rateLabel,
+  toOptions,
+} from '../palette'
 import type { FixedIncome, FixedIncomeKind, RateIndex } from '../types'
 
 /** Add or edit a fixed-income application: its value follows its rate */
@@ -35,6 +43,8 @@ type FormModel = {
   maturity: string | null
   taxFree: boolean
   treasuryBond: string | null
+  /** As typed: '29.562.673/0001-17' or digits */
+  fundCnpj: string
   bonds: number | null
 }
 
@@ -48,6 +58,7 @@ const empty = (): FormModel => ({
   maturity: null,
   taxFree: false,
   treasuryBond: null,
+  fundCnpj: '',
   bonds: null,
 })
 
@@ -70,6 +81,7 @@ watch(show, (open) => {
         maturity: i.maturity,
         taxFree: i.taxFree,
         treasuryBond: i.treasuryBond ?? null,
+        fundCnpj: i.fundCnpj ? formatCnpj(i.fundCnpj) : '',
         bonds: i.bonds ?? null,
       }
     : empty()
@@ -84,6 +96,17 @@ function onKindChange(kind: FixedIncomeKind) {
 }
 
 const isTesouro = computed(() => model.value.kind === 'tesouro')
+const isFund = computed(() => model.value.kind === 'fund')
+const cnpjDigits = computed(() => model.value.fundCnpj.replace(/\D/g, ''))
+/** Valued at market: a Tesouro bond picked, or a fund's CNPJ typed */
+const atMarket = computed(
+  () => (isTesouro.value && !!model.value.treasuryBond) || (isFund.value && !!cnpjDigits.value),
+)
+
+/** '29562673000117' -> '29.562.673/0001-17' */
+function formatCnpj(digits: string) {
+  return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+}
 const bondOptions = TREASURY_BONDS.map(({ value }) => ({ value, label: value }))
 
 // Each Tesouro bond follows one index
@@ -92,6 +115,9 @@ function onBondChange(bond: string | null) {
   const index = TREASURY_BONDS.find((b) => b.value === bond)?.index
   if (index) model.value.index = index
 }
+
+const formatNullableQuantity = (value: number | null) =>
+  value === null ? '' : formatQuantity(value)
 
 const RATE_HINT: Record<RateIndex, { placeholder: string; suffix: string }> = {
   cdi: { placeholder: '110', suffix: '% of CDI' },
@@ -129,12 +155,21 @@ const rules: FormRules = {
       return true
     },
   },
+  fundCnpj: {
+    trigger: ['input', 'blur'],
+    validator: () =>
+      !isFund.value || !cnpjDigits.value || cnpjDigits.value.length === 14
+        ? true
+        : new Error('A CNPJ has 14 digits, e.g. 29.562.673/0001-17'),
+  },
   bonds: {
     trigger: ['input', 'blur'],
-    validator: (_rule, value: number | null) =>
-      !isTesouro.value || !model.value.treasuryBond || (value !== null && value > 0)
-        ? true
-        : new Error('How many bonds, e.g. 4,15'),
+    validator: (_rule, value: number | null) => {
+      if (!atMarket.value || (value !== null && value > 0)) return true
+      return new Error(
+        isFund.value ? 'How many quotas, e.g. 21.414,109627' : 'How many bonds, e.g. 4,15',
+      )
+    },
   },
 }
 
@@ -160,9 +195,10 @@ async function save() {
     amount: m.amount as number,
     maturity: m.maturity,
     taxFree: m.taxFree,
-    // Only Tesouro bonds are valued at market
+    // Only Tesouro bonds and funds are valued at market
     treasuryBond: isTesouro.value ? m.treasuryBond : null,
-    bonds: isTesouro.value && m.treasuryBond ? m.bonds : null,
+    fundCnpj: isFund.value && cnpjDigits.value ? cnpjDigits.value : null,
+    bonds: atMarket.value ? m.bonds : null,
   }
   try {
     if (props.investment) {
@@ -267,7 +303,30 @@ async function save() {
             :show-button="false"
             :min="0"
             :disabled="!model.treasuryBond"
+            :parse="parseQuantity"
+            :format="formatNullableQuantity"
             placeholder="4,15"
+            class="full"
+          />
+        </NFormItem>
+      </div>
+      <div v-if="isFund" class="row">
+        <NFormItem label="Fund CNPJ" path="fundCnpj" class="grow">
+          <NInput
+            v-model:value="model.fundCnpj"
+            placeholder="29.562.673/0001-17"
+            @blur="cnpjDigits.length === 14 && (model.fundCnpj = formatCnpj(cnpjDigits))"
+          />
+        </NFormItem>
+        <NFormItem label="Quotas bought" path="bonds" class="grow">
+          <NInputNumber
+            v-model:value="model.bonds"
+            :show-button="false"
+            :min="0"
+            :disabled="!cnpjDigits"
+            :parse="parseQuantity"
+            :format="formatNullableQuantity"
+            placeholder="21.414,109627"
             class="full"
           />
         </NFormItem>
@@ -277,6 +336,10 @@ async function save() {
         <template v-if="isTesouro && model.treasuryBond">
           Valued at the Treasury's selling price every day: bonds × price, what you'd get selling it
           now, before income tax.
+        </template>
+        <template v-else-if="isFund && cnpjDigits">
+          Valued at the fund's quota from the CVM every day: quotas × quota, before income tax. The
+          rate only counts until the CVM publishes a quota.
         </template>
         <template v-else>
           Its value is worked out every day from Banco Central's CDI, Selic or IPCA, before income

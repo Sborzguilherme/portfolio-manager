@@ -15,7 +15,7 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { useDeleteFixedIncome, useDeleteRedemption, useFixedIncome } from '../queries'
-import { FIXED_KIND_LABELS, rateLabel, rateNumber } from '../palette'
+import { FIXED_KIND_LABELS, formatQuantity, rateLabel, rateNumber } from '../palette'
 import type { FixedIncome, FixedIncomeKind, FixedIncomeStatus } from '../types'
 import FixedIncomeFormDialog from '../components/FixedIncomeFormDialog.vue'
 import GainText from '../components/GainText.vue'
@@ -57,9 +57,12 @@ type Group = {
   gain: number
 }
 
-// Tesouro purchases group by bond and maturity, the rest by name
-const groupKey = (f: FixedIncome) =>
-  f.treasuryBond ? `${f.treasuryBond}|${f.maturity}` : `${f.kind}|${f.name.trim().toLowerCase()}`
+// Tesouro purchases group by bond and maturity, funds by CNPJ, the rest by name
+function groupKey(f: FixedIncome) {
+  if (f.treasuryBond) return `${f.treasuryBond}|${f.maturity}`
+  if (f.fundCnpj) return `fund|${f.fundCnpj}`
+  return `${f.kind}|${f.name.trim().toLowerCase()}`
+}
 
 const groups = computed<Group[]>(() => {
   const byKey = new Map<string, FixedIncome[]>()
@@ -160,13 +163,17 @@ function renderDetail(row: FixedIncome) {
     h('p', { class: 'detail-note' }, [
       row.taxFree ? 'No income tax. ' : 'Values before income tax. ',
       row.pricing === 'market'
-        ? `${row.bonds?.toLocaleString('pt-BR')} bonds at the Treasury's selling price of ${formatDate(row.priceDate!)}.`
+        ? row.kind === 'fund'
+          ? `${formatQuantity(row.bonds!)} quotas at the fund's quota of ${formatDate(row.priceDate!)}, from the CVM.`
+          : `${formatQuantity(row.bonds!)} bonds at the Treasury's selling price of ${formatDate(row.priceDate!)}.`
         : row.ratesUntil
           ? `Rates published up to ${formatDate(row.ratesUntil)}.`
           : 'A fixed rate: it grows every business day.',
       row.kind === 'tesouro' && row.pricing === 'curve'
         ? ' Valued on its contracted rate: add the Treasury bond and how many bonds to value it at market price, like your broker.'
-        : '',
+        : row.kind === 'fund' && row.pricing === 'curve'
+          ? " Valued on its rate: add the fund's CNPJ and how many quotas to value it at its quota, like your broker."
+          : '',
     ]),
     redemptions.length
       ? h('table', { class: 'redemptions' }, [
@@ -240,10 +247,10 @@ const purchaseColumns: DataTableColumns<FixedIncome> = [
   },
   { title: 'Rate', key: 'rate', render: (row) => rateLabel(row) },
   {
-    title: 'Bonds',
+    title: 'Quantity',
     key: 'bonds',
     align: 'right',
-    render: (row) => (row.bonds ? row.bonds.toLocaleString('pt-BR') : '—'),
+    render: (row) => (row.bonds ? formatQuantity(row.bonds) : '—'),
   },
   {
     title: 'Invested',
@@ -275,6 +282,8 @@ const columns: DataTableColumns<Group> = [
     title: 'Investment',
     key: 'name',
     minWidth: 170,
+    // Long names wrap; the numbers next to them never do
+    className: 'wraps',
     sorter: (a, b) => a.name.localeCompare(b.name),
     render: (group) =>
       h('div', { class: 'stack' }, [
@@ -307,7 +316,9 @@ const columns: DataTableColumns<Group> = [
           'span',
           first === last
             ? formatDate(first.investedAt)
-            : `${monthOf(first.investedAt)} to ${monthOf(last.investedAt)}`,
+            : monthOf(first.investedAt) === monthOf(last.investedAt)
+              ? monthOf(first.investedAt)
+              : `${monthOf(first.investedAt)} to ${monthOf(last.investedAt)}`,
         ),
         h('span', { class: ['sub', group.status !== 'open' ? 'closed' : ''] }, note),
       ])
@@ -356,7 +367,7 @@ const rowProps = toggleRow<Group>(expanded)
 <template>
   <PageHeader
     title="Fixed income"
-    subtitle="CDBs, LCIs, LCAs and Tesouro: Tesouro at market price, the rest on its rate"
+    subtitle="CDBs, LCIs, LCAs, Tesouro and funds: Tesouro and funds at market price, the rest on its rate"
   >
     <template #actions>
       <NButton type="primary" @click="formDialog = { show: true, investment: null }">
@@ -420,6 +431,10 @@ const rowProps = toggleRow<Group>(expanded)
 :deep(.n-data-table-th),
 :deep(.n-data-table-td) {
   white-space: nowrap;
+}
+
+:deep(.n-data-table-td.wraps) {
+  white-space: normal;
 }
 
 .section {
