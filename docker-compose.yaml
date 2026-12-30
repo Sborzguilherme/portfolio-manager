@@ -24,6 +24,9 @@ services:
     env_file:
       - path: ./backend/.env
         required: false
+      # Secrets that stay out of git, e.g. BRAPI_TOKEN
+      - path: ./backend/.env.local
+        required: false
     environment:
       DB_HOST: mongodb
       DB_NAME: ${MONGODB_DATABASE}
