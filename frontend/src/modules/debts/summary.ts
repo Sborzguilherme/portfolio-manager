@@ -29,6 +29,19 @@ export function mortgageBalance(mortgage: Mortgage) {
   return paid.at(-1)?.balance ?? mortgage.installments[0]?.balance ?? 0
 }
 
+/** What's still owed on each source; a source that hasn't loaded counts as 0 */
+export function owedBySource(
+  installments: InstallmentDebts | undefined,
+  mortgage: Mortgage | null | undefined,
+  contracts: Contract[] | undefined,
+): Record<DebtSource, number> {
+  return {
+    installments: installments?.totalRemaining ?? 0,
+    mortgage: mortgage ? mortgageBalance(mortgage) : 0,
+    contracts: (contracts ?? []).reduce((sum, c) => sum + c.remaining, 0),
+  }
+}
+
 /**
  * What's due in each of the next `count` months, from this one, per source. Contract balances
  * count in the month they're expected (overdue ones in this month); undated ones are left out.

@@ -1,10 +1,383 @@
 <script setup lang="ts">
-import { HomeOutline } from '@vicons/ionicons5'
-import EmptyState from '@/components/EmptyState.vue'
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import { NButton, NCard, NIcon, NSkeleton } from 'naive-ui'
+import { ArrowDownOutline, ArrowUpOutline } from '@vicons/ionicons5'
 import PageHeader from '@/components/layout/PageHeader.vue'
+import ModuleCard from '@/components/dashboard/ModuleCard.vue'
+import { errorMessage } from '@/api/client'
+import { formatCurrency } from '@/lib/format'
+import { useExpenseSummary } from '@/modules/expenses/queries'
+import { useInvestmentsSummary } from '@/modules/investments/queries'
+import { formatPercent } from '@/modules/investments/palette'
+import { useContracts, useInstallmentDebts, useMortgage } from '@/modules/debts/queries'
+import {
+  DEBT_COLORS,
+  DEBT_SOURCES,
+  dueByMonth,
+  monthName,
+  owedBySource,
+} from '@/modules/debts/summary'
+
+const now = new Date()
+const year = now.getFullYear()
+const monthIndex = now.getMonth()
+const thisMonthKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}`
+
+// --- Expenses: this month against the last one (December of last year in January)
+const expensesThisYear = useExpenseSummary(year)
+const expensesLastYear = useExpenseSummary(year - 1, { enabled: monthIndex === 0 })
+const expenseQueries = computed(() =>
+  monthIndex === 0 ? [expensesThisYear, expensesLastYear] : [expensesThisYear],
+)
+const expensesPending = computed(() => expenseQueries.value.some((q) => q.isPending.value))
+const expensesFailed = computed(() => expenseQueries.value.find((q) => q.isError.value))
+const thisMonth = computed(() => expensesThisYear.data.value?.months[monthIndex])
+const lastMonth = computed(() =>
+  monthIndex === 0
+    ? expensesLastYear.data.value?.months[11]
+    : expensesThisYear.data.value?.months[monthIndex - 1],
+)
+const spendingChange = computed(() => {
+  const spent = thisMonth.value?.total ?? 0
+  const before = lastMonth.value?.total ?? 0
+  return before ? (spent - before) / before : null
+})
+
+// --- Investments
+const investments = useInvestmentsSummary()
+const investmentTotals = computed(() => investments.data.value?.totals)
+const investmentsValue = computed(() => investmentTotals.value?.value ?? 0)
+const gainUp = computed(() => (investmentTotals.value?.gain ?? 0) >= 0)
+
+// --- Debts
+const installments = useInstallmentDebts()
+const mortgage = useMortgage()
+const contracts = useContracts()
+const debtQueries = [installments, mortgage, contracts]
+const debtsPending = computed(() => debtQueries.some((q) => q.isPending.value))
+const debtsFailed = computed(() => debtQueries.find((q) => q.isError.value))
+const retryDebts = () => debtQueries.forEach((q) => q.isError.value && q.refetch())
+
+const owed = computed(() =>
+  owedBySource(installments.data.value, mortgage.data.value, contracts.data.value),
+)
+const totalOwed = computed(() => DEBT_SOURCES.reduce((sum, { key }) => sum + owed.value[key], 0))
+const dueThisMonth = computed(() => {
+  const [month] = dueByMonth(
+    installments.data.value,
+    mortgage.data.value,
+    contracts.data.value,
+    1,
+    now,
+  )
+  return month ? DEBT_SOURCES.reduce((sum, { key }) => sum + month[key], 0) : 0
+})
+
+// --- Investments vs debts
+const balancePending = computed(() => investments.isPending.value || debtsPending.value)
+const balanceFailed = computed(() => investments.isError.value || !!debtsFailed.value)
+const retryBalance = () => {
+  if (investments.isError.value) investments.refetch()
+  retryDebts()
+}
+const netWorth = computed(() => investmentsValue.value - totalOwed.value)
+/** Both bars share one scale: the larger of the two fills the track */
+const scale = computed(() => Math.max(investmentsValue.value, totalOwed.value) || 1)
+const widthOf = (value: number) => `${(value / scale.value) * 100}%`
+const coverage = computed(() => (totalOwed.value ? investmentsValue.value / totalOwed.value : null))
 </script>
 
 <template>
   <PageHeader title="Dashboard" subtitle="An overview of expenses, investments and debts" />
-  <EmptyState :icon="HomeOutline" />
+
+  <NCard :bordered="false" title="Investments vs debts" class="section">
+    <div v-if="balanceFailed" class="error-body">
+      <span>
+        Could not load
+        {{ investments.isError.value ? 'the investments' : 'all debts' }}:
+        {{ errorMessage(investments.error.value ?? debtsFailed?.error.value) }}
+      </span>
+      <NButton size="small" @click="retryBalance">Try again</NButton>
+    </div>
+
+    <div v-else class="balance">
+      <div class="net">
+        <div class="pm-kpi-label">Net worth</div>
+        <NSkeleton v-if="balancePending" text class="kpi-skeleton" />
+        <template v-else>
+          <div class="pm-kpi-value" :class="netWorth >= 0 ? 'positive' : 'negative'">
+            {{ netWorth < 0 ? '−' : '' }}{{ formatCurrency(Math.abs(netWorth)) }}
+          </div>
+          <div class="pm-kpi-note">
+            <template v-if="coverage !== null">
+              Your investments cover {{ formatPercent(coverage * 100) }} of what you owe
+            </template>
+            <template v-else>Nothing owed</template>
+          </div>
+        </template>
+      </div>
+
+      <div class="bars">
+        <NSkeleton v-if="balancePending" text :repeat="4" />
+        <template v-else>
+          <RouterLink :to="{ name: 'investments' }" class="row">
+            <div class="row-head">
+              <span class="row-name">Investments</span>
+              <span class="row-value">{{ formatCurrency(investmentsValue) }}</span>
+            </div>
+            <div class="track" aria-hidden="true">
+              <span
+                class="segment"
+                :style="{ width: widthOf(investmentsValue), background: 'var(--pm-accent)' }"
+              />
+            </div>
+          </RouterLink>
+
+          <RouterLink :to="{ name: 'debts' }" class="row">
+            <div class="row-head">
+              <span class="row-name">Debts</span>
+              <span class="row-value">{{ formatCurrency(totalOwed) }}</span>
+            </div>
+            <div class="track" aria-hidden="true">
+              <span
+                v-for="source in DEBT_SOURCES"
+                :key="source.key"
+                class="segment"
+                :style="{ width: widthOf(owed[source.key]), background: DEBT_COLORS[source.key] }"
+              />
+            </div>
+            <div class="legend">
+              <span v-for="source in DEBT_SOURCES" :key="source.key" class="key">
+                <span class="swatch" :style="{ background: DEBT_COLORS[source.key] }" />
+                {{ source.label }} {{ formatCurrency(owed[source.key]) }}
+              </span>
+            </div>
+          </RouterLink>
+        </template>
+      </div>
+    </div>
+
+    <p class="hint">
+      Investments at today's value, fixed income before tax, minus everything you still owe: the
+      mortgage balance, card installments and open contracts. The home itself isn't counted.
+    </p>
+  </NCard>
+
+  <div class="cards">
+    <ModuleCard
+      title="Spent this month"
+      :to="{ name: 'expenses-summary' }"
+      :loading="expensesPending"
+      :error="expensesFailed ? errorMessage(expensesFailed.error.value) : null"
+      @retry="expenseQueries.forEach((q) => q.isError.value && q.refetch())"
+    >
+      <div class="pm-kpi-value">{{ formatCurrency(thisMonth?.total ?? 0) }}</div>
+      <!-- Spending going up is bad: red, the opposite of investments -->
+      <div
+        v-if="spendingChange !== null"
+        class="change"
+        :class="spendingChange > 0 ? 'up' : 'down'"
+      >
+        <NIcon :size="14">
+          <ArrowUpOutline v-if="spendingChange > 0" />
+          <ArrowDownOutline v-else />
+        </NIcon>
+        {{ formatPercent(Math.abs(spendingChange) * 100) }} vs last month
+        <span class="muted">({{ formatCurrency(lastMonth?.total ?? 0) }})</span>
+      </div>
+      <div class="pm-kpi-note">
+        {{ monthName(thisMonthKey) }} · {{ formatCurrency(thisMonth?.income ?? 0) }} in,
+        {{ formatCurrency(thisMonth?.invested ?? 0) }} invested
+      </div>
+    </ModuleCard>
+
+    <ModuleCard
+      title="Investments"
+      :to="{ name: 'investments' }"
+      :loading="investments.isPending.value"
+      :error="investments.isError.value ? errorMessage(investments.error.value) : null"
+      @retry="investments.refetch()"
+    >
+      <div class="pm-kpi-value">{{ formatCurrency(investmentsValue) }}</div>
+      <div v-if="investmentTotals" class="change" :class="gainUp ? 'gain' : 'loss'">
+        <NIcon :size="14">
+          <ArrowUpOutline v-if="gainUp" />
+          <ArrowDownOutline v-else />
+        </NIcon>
+        {{ gainUp ? '+' : '−' }}{{ formatCurrency(Math.abs(investmentTotals.gain)) }}
+        <template v-if="investmentTotals.gainPercent !== null">
+          ({{ gainUp ? '+' : '−' }}{{ formatPercent(Math.abs(investmentTotals.gainPercent)) }})
+        </template>
+      </div>
+      <div v-if="investmentTotals" class="pm-kpi-note">
+        {{ formatCurrency(investmentTotals.income12m) }} in income over the last 12 months
+      </div>
+    </ModuleCard>
+
+    <ModuleCard
+      title="Debts"
+      :to="{ name: 'debts' }"
+      :loading="debtsPending"
+      :error="debtsFailed ? errorMessage(debtsFailed.error.value) : null"
+      @retry="retryDebts"
+    >
+      <div class="pm-kpi-value">{{ formatCurrency(totalOwed) }}</div>
+      <div class="change neutral">{{ formatCurrency(dueThisMonth) }} due this month</div>
+      <div class="pm-kpi-note">Mortgage balance, card installments and contracts</div>
+    </ModuleCard>
+  </div>
 </template>
+
+<style scoped>
+.section {
+  margin-bottom: 1rem;
+}
+
+.balance {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 2fr;
+  gap: 1.5rem 2.5rem;
+  align-items: center;
+}
+
+@media (max-width: 800px) {
+  .balance {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kpi-skeleton {
+  width: 60%;
+  height: 2.2rem;
+  margin-top: 0.35rem;
+}
+
+.positive {
+  color: var(--pm-gain);
+}
+
+.negative {
+  color: var(--pm-loss);
+}
+
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.row {
+  display: block;
+  padding: 0.6rem 0.5rem;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.row:hover {
+  background: rgba(127, 127, 127, 0.08);
+}
+
+.row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.4rem;
+}
+
+.row-name {
+  font-weight: 600;
+}
+
+.row-value {
+  color: var(--pm-text-strong);
+  font-size: 1.05rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--pm-bar-track);
+}
+
+.segment {
+  display: block;
+  height: 100%;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  color: var(--pm-text-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.hint {
+  margin: 0.75rem 0 0;
+  color: var(--pm-text-muted);
+  font-size: 0.85rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.change {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.change.up,
+.change.loss {
+  color: var(--pm-loss);
+}
+
+.change.down,
+.change.gain {
+  color: var(--pm-gain);
+}
+
+.change.neutral {
+  color: var(--pm-text-strong);
+}
+
+.muted {
+  color: var(--pm-text-muted);
+  font-weight: 400;
+}
+
+.error-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+</style>

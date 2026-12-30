@@ -12,7 +12,7 @@ import {
   DEBT_SOURCES,
   dueByMonth,
   monthName,
-  mortgageBalance,
+  owedBySource,
   type DebtSource,
 } from '../summary'
 import DebtsDueChart from '../components/DebtsDueChart.vue'
@@ -49,15 +49,16 @@ const sources = computed<Record<DebtSource, SourceSummary>>(() => {
   const lastContract = datedContracts.value.at(-1)
   const purchases = inst?.purchases.length ?? 0
   const open = openContracts.value.length
+  const owed = owedBySource(inst, mort, contracts.data.value)
 
   return {
     installments: {
-      owed: inst?.totalRemaining ?? 0,
+      owed: owed.installments,
       note: `${purchases} purchase${purchases === 1 ? '' : 's'}`,
       paidOff: lastInstallmentMonth ? `in ${monthName(lastInstallmentMonth)}` : null,
     },
     mortgage: {
-      owed: mort ? mortgageBalance(mort) : 0,
+      owed: owed.mortgage,
       note: mort
         ? `Balance on the statement of ${formatDate(mort.issuedAt.slice(0, 10))}`
         : 'No statement uploaded yet',
@@ -66,7 +67,7 @@ const sources = computed<Record<DebtSource, SourceSummary>>(() => {
         : null,
     },
     contracts: {
-      owed: openContracts.value.reduce((sum, c) => sum + c.remaining, 0),
+      owed: owed.contracts,
       note: `${open} open contract${open === 1 ? '' : 's'}`,
       paidOff: undatedContracts.value.length
         ? 'when the work is done'
