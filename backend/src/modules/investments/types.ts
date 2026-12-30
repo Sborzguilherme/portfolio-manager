@@ -44,6 +44,9 @@ export type Income = {
   amount: number;
 };
 
+/** What money is for: the portfolio, or the emergency fund kept apart from it */
+export type Purpose = 'portfolio' | 'emergency';
+
 export type FixedIncomeKind = 'cdb' | 'lci' | 'lca' | 'tesouro' | 'debenture' | 'fund' | 'other';
 /**
  * What the rate is applied to: 'cdi'/'selic' take a % of the index (110 = 110% of CDI),
@@ -84,6 +87,8 @@ export type FixedIncome = {
   fundCnpj: string | null;
   /** How many Tesouro bonds, or fund quotas, were bought */
   bonds: number | null;
+  /** Emergency-fund money is left out of the portfolio's totals and charts */
+  purpose: Purpose;
 };
 
 export type AssetInput = Omit<Asset, '_id'>;
@@ -168,6 +173,13 @@ export type InvestmentsSummary = {
     byAsset: AllocationSlice[];
   };
   netWorth: NetWorthMonth[];
+  /** Fixed income kept as the emergency fund: not in the totals, allocation or net worth above */
+  emergencyFund: {
+    value: number;
+    invested: number;
+    gain: number;
+    gainPercent: number | null;
+  };
   /** The last 12 months, this one included */
   income: IncomeMonth[];
   /** When the oldest quote used was fetched, 'YYYY-MM-DD'; null without quotes */

@@ -9,7 +9,8 @@ import { errorMessage } from '@/api/client'
 import { formatCurrency } from '@/lib/format'
 import { useExpenseSummary } from '@/modules/expenses/queries'
 import { useInvestmentsSummary } from '@/modules/investments/queries'
-import { formatPercent } from '@/modules/investments/palette'
+import { EMERGENCY_COLORS, formatPercent } from '@/modules/investments/palette'
+import { useThemeMode } from '@/theme/mode'
 import { useContracts, useInstallmentDebts, useMortgage } from '@/modules/debts/queries'
 import {
   DEBT_COLORS,
@@ -81,11 +82,21 @@ const retryBalance = () => {
   if (investments.isError.value) investments.refetch()
   retryDebts()
 }
-const netWorth = computed(() => investmentsValue.value - totalOwed.value)
-/** Both bars share one scale: the larger of the two fills the track */
-const scale = computed(() => Math.max(investmentsValue.value, totalOwed.value) || 1)
+const emergencyValue = computed(() => investments.data.value?.emergencyFund?.value ?? 0)
+const { isDark } = useThemeMode()
+const emergencyColor = computed(() => EMERGENCY_COLORS[isDark.value ? 'dark' : 'light'])
+const netWorth = computed(() => investmentsValue.value + emergencyValue.value - totalOwed.value)
+/** The bars share one scale: the largest fills the track */
+const scale = computed(
+  () => Math.max(investmentsValue.value, emergencyValue.value, totalOwed.value) || 1,
+)
 const widthOf = (value: number) => `${(value / scale.value) * 100}%`
-const coverage = computed(() => (totalOwed.value ? investmentsValue.value / totalOwed.value : null))
+const coverage = computed(() =>
+  totalOwed.value ? (investmentsValue.value + emergencyValue.value) / totalOwed.value : null,
+)
+const emergencyCoverage = computed(() =>
+  totalOwed.value && emergencyValue.value ? emergencyValue.value / totalOwed.value : null,
+)
 </script>
 
 <template>
@@ -111,7 +122,11 @@ const coverage = computed(() => (totalOwed.value ? investmentsValue.value / tota
           </div>
           <div class="pm-kpi-note">
             <template v-if="coverage !== null">
-              Your investments cover {{ formatPercent(coverage * 100) }} of what you owe
+              Your investments{{ emergencyValue ? ' and emergency fund' : '' }} cover
+              {{ formatPercent(coverage * 100) }} of what you owe<template
+                v-if="emergencyCoverage !== null"
+                >; the emergency fund alone, {{ formatPercent(emergencyCoverage * 100) }}</template
+              >
             </template>
             <template v-else>Nothing owed</template>
           </div>
@@ -130,6 +145,19 @@ const coverage = computed(() => (totalOwed.value ? investmentsValue.value / tota
               <span
                 class="segment"
                 :style="{ width: widthOf(investmentsValue), background: 'var(--pm-accent)' }"
+              />
+            </div>
+          </RouterLink>
+
+          <RouterLink v-if="emergencyValue" :to="{ name: 'investments-emergency' }" class="row">
+            <div class="row-head">
+              <span class="row-name">Emergency fund</span>
+              <span class="row-value">{{ formatCurrency(emergencyValue) }}</span>
+            </div>
+            <div class="track" aria-hidden="true">
+              <span
+                class="segment"
+                :style="{ width: widthOf(emergencyValue), background: emergencyColor }"
               />
             </div>
           </RouterLink>
@@ -159,8 +187,9 @@ const coverage = computed(() => (totalOwed.value ? investmentsValue.value / tota
     </div>
 
     <p class="hint">
-      Investments at today's value, fixed income before tax, minus everything you still owe: the
-      mortgage balance, card installments and open contracts. The home itself isn't counted.
+      Investments and the emergency fund at today's value, fixed income before tax, minus everything
+      you still owe: the mortgage balance, card installments and open contracts. The home itself
+      isn't counted.
     </p>
   </NCard>
 

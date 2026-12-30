@@ -14,13 +14,18 @@ import { AddOutline, CreateOutline, TrashOutline } from '@vicons/ionicons5'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency, formatDate } from '@/lib/format'
+import { useExpenseSummary } from '@/modules/expenses/queries'
 import { useDeleteFixedIncome, useDeleteRedemption, useFixedIncome } from '../queries'
 import { FIXED_KIND_LABELS, formatQuantity, rateLabel, rateNumber } from '../palette'
-import type { FixedIncome, FixedIncomeKind, FixedIncomeStatus } from '../types'
+import type { FixedIncome, FixedIncomeKind, FixedIncomeStatus, Purpose } from '../types'
 import FixedIncomeFormDialog from '../components/FixedIncomeFormDialog.vue'
 import GainText from '../components/GainText.vue'
 import IconAction from '../components/IconAction.vue'
 import RedemptionDialog from '../components/RedemptionDialog.vue'
+
+/** The same page lists the portfolio's fixed income or the emergency fund */
+const props = defineProps<{ purpose: Purpose }>()
+const isEmergency = computed(() => props.purpose === 'emergency')
 
 const message = useMessage()
 const { data, isPending, isError, error, refetch } = useFixedIncome()
@@ -29,7 +34,9 @@ const showClosed = ref(false)
 const expanded = ref<string[]>([])
 const expandedPurchases = ref<string[]>([])
 
-const all = computed(() => data.value?.fixedIncome ?? [])
+const all = computed(() =>
+  (data.value?.fixedIncome ?? []).filter((f) => (f.purpose ?? 'portfolio') === props.purpose),
+)
 const closedCount = computed(() => all.value.filter((f) => f.status !== 'open').length)
 const shown = computed(() => all.value.filter((f) => showClosed.value || f.status === 'open'))
 const totals = computed(() => {
@@ -100,6 +107,24 @@ function groupRate(group: Group) {
 
 /** '2024-05-08' -> '05-2024' */
 const monthOf = (date: string) => `${date.slice(5, 7)}-${date.slice(0, 4)}`
+
+// --- Emergency fund: how many months of spending it would pay for
+const now = new Date()
+const year = now.getFullYear()
+const monthIndex = now.getMonth()
+const spendingThisYear = useExpenseSummary(year, { enabled: isEmergency })
+const spendingLastYear = useExpenseSummary(year - 1, { enabled: isEmergency })
+/** Average spending over the last 12 full months, leaving out months with nothing recorded */
+const monthlySpending = computed(() => {
+  const months = [
+    ...(spendingLastYear.data.value?.months.slice(monthIndex) ?? []),
+    ...(spendingThisYear.data.value?.months.slice(0, monthIndex) ?? []),
+  ].filter((m) => m.total > 0)
+  return months.length ? months.reduce((s, m) => s + m.total, 0) / months.length : null
+})
+const monthsCovered = computed(() =>
+  monthlySpending.value ? totals.value.value / monthlySpending.value : null,
+)
 
 const STATUS_LABELS: Record<FixedIncomeStatus, string> = {
   open: 'Open',
@@ -366,15 +391,19 @@ const rowProps = toggleRow<Group>(expanded)
 
 <template>
   <PageHeader
-    title="Fixed income"
-    subtitle="CDBs, LCIs, LCAs, Tesouro and funds: Tesouro and funds at market price, the rest on its rate"
+    :title="isEmergency ? 'Emergency fund' : 'Fixed income'"
+    :subtitle="
+      isEmergency
+        ? 'Money kept apart for emergencies: not part of the portfolio\'s totals'
+        : 'CDBs, LCIs, LCAs, Tesouro and funds: Tesouro and funds at market price, the rest on its rate'
+    "
   >
     <template #actions>
       <NButton type="primary" @click="formDialog = { show: true, investment: null }">
         <template #icon>
           <NIcon><AddOutline /></NIcon>
         </template>
-        Add fixed income
+        {{ isEmergency ? 'Add to emergency fund' : 'Add fixed income' }}
       </NButton>
     </template>
   </PageHeader>
@@ -390,6 +419,24 @@ const rowProps = toggleRow<Group>(expanded)
       <li v-for="warning in data.warnings" :key="warning">{{ warning }}</li>
     </ul>
   </NAlert>
+
+  <NCard v-if="isEmergency && all.length" :bordered="false" class="section">
+    <div class="pm-kpi-label">Covers</div>
+    <div class="pm-kpi-value">
+      {{
+        monthsCovered === null
+          ? '—'
+          : `${monthsCovered.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} months`
+      }}
+    </div>
+    <div class="pm-kpi-note">
+      <template v-if="monthlySpending !== null">
+        of spending, at {{ formatCurrency(monthlySpending) }} a month: your average over the last 12
+        months
+      </template>
+      <template v-else>Record some expenses to see how many months of spending it covers</template>
+    </div>
+  </NCard>
 
   <NCard :bordered="false">
     <div class="toolbar">
@@ -417,12 +464,22 @@ const rowProps = toggleRow<Group>(expanded)
       :scroll-x="900"
     >
       <template #empty>
-        <span class="empty">No fixed income yet.</span>
+        <span class="empty">
+          {{
+            isEmergency
+              ? 'Nothing in the emergency fund yet: add an investment with the purpose "Emergency fund".'
+              : 'No fixed income yet.'
+          }}
+        </span>
       </template>
     </NDataTable>
   </NCard>
 
-  <FixedIncomeFormDialog v-model:show="formDialog.show" :investment="formDialog.investment" />
+  <FixedIncomeFormDialog
+    v-model:show="formDialog.show"
+    :investment="formDialog.investment"
+    :purpose="purpose"
+  />
   <RedemptionDialog v-model:show="redeemDialog.show" :investment="redeemDialog.investment" />
 </template>
 

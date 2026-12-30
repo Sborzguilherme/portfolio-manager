@@ -49,6 +49,7 @@ export const navRoutes: NavRoute[] = [
         { name: 'investments-positions', title: 'Stocks & FIIs' },
         { name: 'investments-fixed-income', title: 'Fixed income' },
         { name: 'investments-income', title: 'Income' },
+        { name: 'investments-emergency', title: 'Emergency fund' },
       ],
     },
   },
@@ -95,7 +96,15 @@ const router = createRouter({
       path: '/investments/fixed-income',
       name: 'investments-fixed-income',
       component: () => import('@/modules/investments/pages/FixedIncomePage.vue'),
+      props: { purpose: 'portfolio' },
       meta: { title: 'Fixed income' },
+    },
+    {
+      path: '/investments/emergency-fund',
+      name: 'investments-emergency',
+      component: () => import('@/modules/investments/pages/FixedIncomePage.vue'),
+      props: { purpose: 'emergency' },
+      meta: { title: 'Emergency fund' },
     },
     {
       path: '/investments/income',

@@ -179,6 +179,7 @@ export const createFixedIncome = handle('createFixedIncome', async (req, res) =>
       treasuryBond: input.treasuryBond ?? null,
       fundCnpj: input.fundCnpj ?? null,
       bonds: input.bonds ?? null,
+      purpose: input.purpose ?? 'portfolio',
       redemptions: [],
       closedAt: null,
     },
@@ -312,6 +313,7 @@ export const importInvestments = handle('importInvestments', async (req, res) =>
     treasuryBond: f.treasuryBond ?? null,
     fundCnpj: f.fundCnpj ?? null,
     bonds: f.bonds ?? null,
+    purpose: f.purpose ?? 'portfolio',
     redemptions: InvestmentsModel.sortRedemptions(
       (f.redemptions ?? []).map((r) => ({ ...r, _id: InvestmentsModel.newRedemptionId() })),
     ),

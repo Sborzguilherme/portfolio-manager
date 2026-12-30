@@ -37,6 +37,8 @@ export type InvestmentsSummary = {
     byAsset: AllocationSlice[]
   }
   netWorth: NetWorthMonth[]
+  /** Fixed income kept as the emergency fund: not in the totals, allocation or net worth */
+  emergencyFund: { value: number; invested: number; gain: number; gainPercent: number | null }
   /** The last 12 months, this one included */
   income: IncomeMonth[]
   /** 'YYYY-MM-DD' of the oldest quote used; null without quotes */
@@ -99,6 +101,9 @@ export type Position = Asset & {
   incomes: Income[]
 }
 
+/** What money is for: the portfolio, or the emergency fund kept apart from it */
+export type Purpose = 'portfolio' | 'emergency'
+
 export type FixedIncomeKind = 'cdb' | 'lci' | 'lca' | 'tesouro' | 'debenture' | 'fund' | 'other'
 /** 'cdi'/'selic': % of the index; 'ipca': IPCA + rate; 'pre': fixed rate a year */
 export type RateIndex = 'cdi' | 'selic' | 'ipca' | 'pre'
@@ -125,6 +130,8 @@ export type FixedIncome = {
   fundCnpj: string | null
   /** How many Tesouro bonds, or fund quotas, were bought */
   bonds: number | null
+  /** Emergency-fund money is left out of the portfolio's totals and charts */
+  purpose: Purpose
   status: FixedIncomeStatus
   /** Value today on the rate's curve, before tax; 0 once it's over */
   value: number
@@ -157,5 +164,6 @@ export type FixedIncomeInput = Pick<
   | 'treasuryBond'
   | 'fundCnpj'
   | 'bonds'
+  | 'purpose'
 >
 export type RedemptionInput = { date: string; amount: number; final?: boolean }

@@ -22,15 +22,20 @@ import {
   TREASURY_BONDS,
   FIXED_KIND_LABELS,
   INDEX_LABELS,
+  PURPOSE_LABELS,
   formatQuantity,
   parseQuantity,
   rateLabel,
   toOptions,
 } from '../palette'
-import type { FixedIncome, FixedIncomeKind, RateIndex } from '../types'
+import type { FixedIncome, FixedIncomeKind, Purpose, RateIndex } from '../types'
 
 /** Add or edit a fixed-income application: its value follows its rate */
-const props = defineProps<{ investment: FixedIncome | null }>()
+const props = defineProps<{
+  investment: FixedIncome | null
+  /** For a new one: the page it's added from */
+  purpose: Purpose
+}>()
 const show = defineModel<boolean>('show', { required: true })
 
 type FormModel = {
@@ -46,9 +51,11 @@ type FormModel = {
   /** As typed: '29.562.673/0001-17' or digits */
   fundCnpj: string
   bonds: number | null
+  purpose: Purpose
 }
 
 const empty = (): FormModel => ({
+  purpose: props.purpose,
   name: '',
   kind: 'cdb',
   index: 'cdi',
@@ -83,6 +90,7 @@ watch(show, (open) => {
         treasuryBond: i.treasuryBond ?? null,
         fundCnpj: i.fundCnpj ? formatCnpj(i.fundCnpj) : '',
         bonds: i.bonds ?? null,
+        purpose: i.purpose ?? 'portfolio',
       }
     : empty()
   formRef.value?.restoreValidation()
@@ -199,6 +207,7 @@ async function save() {
     treasuryBond: isTesouro.value ? m.treasuryBond : null,
     fundCnpj: isFund.value && cnpjDigits.value ? cnpjDigits.value : null,
     bonds: atMarket.value ? m.bonds : null,
+    purpose: m.purpose,
   }
   try {
     if (props.investment) {
@@ -235,6 +244,9 @@ async function save() {
             :options="toOptions(FIXED_KIND_LABELS)"
             @update:value="onKindChange"
           />
+        </NFormItem>
+        <NFormItem label="Purpose" path="purpose" class="grow">
+          <NSelect v-model:value="model.purpose" :options="toOptions(PURPOSE_LABELS)" />
         </NFormItem>
       </div>
       <div class="row">

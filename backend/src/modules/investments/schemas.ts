@@ -54,6 +54,7 @@ const fixedIncomeBody = z
       .nullable()
       .optional(),
     bonds: positive.nullable().optional(),
+    purpose: z.enum(['portfolio', 'emergency']).optional(),
   })
   .strict();
 

@@ -5,6 +5,7 @@ import type {
   AssetKind,
   FixedIncomeKind,
   IncomeKind,
+  Purpose,
   RateIndex,
   TradeSide,
 } from './types'
@@ -35,6 +36,9 @@ export const INCOME_LABELS: Record<IncomeKind, string> = {
   'fii-income': 'FII income',
   other: 'Other',
 }
+
+/** The emergency fund's color beside investments and debts: the first slot debts don't use */
+export const EMERGENCY_COLORS = { light: LIGHT[3], dark: DARK[3] }
 
 /** Most slices a chart shows by name; the rest fold into "Other" */
 export const MAX_SLICES = LIGHT.length
@@ -84,6 +88,11 @@ export const FIXED_KIND_LABELS: Record<FixedIncomeKind, string> = {
   fund: 'Fund',
   other: 'Other',
 }
+export const PURPOSE_LABELS: Record<Purpose, string> = {
+  portfolio: 'Portfolio',
+  emergency: 'Emergency fund',
+}
+
 export const INDEX_LABELS: Record<RateIndex, string> = {
   cdi: '% of CDI',
   selic: '% of Selic',

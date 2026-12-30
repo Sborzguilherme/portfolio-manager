@@ -173,7 +173,8 @@ function closeAt(closes: Map<string, number> | undefined, month: string): number
 
 /** Value and cost of everything held at the end of each month since the first investment */
 function netWorthOf(portfolio: Portfolio): NetWorthMonth[] {
-  const { date, assets, trades, fixedIncomes, prices, bondPrices, curves } = portfolio;
+  const { date, assets, trades, prices, bondPrices, curves } = portfolio;
+  const fixedIncomes = portfolio.fixedIncomes.filter(inPortfolio);
   const starts = [...trades.map((t) => t.date), ...fixedIncomes.map((f) => f.investedAt)];
   if (!starts.length) return [];
 
@@ -247,9 +248,25 @@ function slices(items: { key: string; label: string; value: number }[]): Allocat
     .sort((a, b) => b.value - a.value);
 }
 
+/** Rows saved before purposes existed count as portfolio */
+const inPortfolio = (f: Pick<FixedIncome, 'purpose'>) => (f.purpose ?? 'portfolio') === 'portfolio';
+
+function totalsOf(items: { value: number; invested: number }[]) {
+  const value = sum(items.map((i) => i.value));
+  const invested = sum(items.map((i) => i.invested));
+  return {
+    value: roundMoney(value),
+    invested: roundMoney(invested),
+    gain: roundMoney(value - invested),
+    gainPercent: invested > 0 ? Math.round(((value - invested) / invested) * 10000) / 100 : null,
+  };
+}
+
 export function summaryOf(portfolio: Portfolio): InvestmentsSummary {
   const held = portfolio.positions.filter((p) => p.quantity > 0);
-  const open = portfolio.fixedIncomeDtos.filter((f) => f.status === 'open');
+  const openFixed = portfolio.fixedIncomeDtos.filter((f) => f.status === 'open');
+  const open = openFixed.filter(inPortfolio);
+  const emergency = openFixed.filter((f) => !inPortfolio(f));
 
   const value = sum([...held.map((p) => p.value), ...open.map((f) => f.value)]);
   const invested = sum([...held.map((p) => p.invested), ...open.map((f) => f.invested)]);
@@ -284,6 +301,7 @@ export function summaryOf(portfolio: Portfolio): InvestmentsSummary {
       byAsset: slices(items.map((i) => ({ key: i.asset, label: i.asset, value: i.value }))),
     },
     netWorth: netWorthOf(portfolio),
+    emergencyFund: totalsOf(emergency),
     income,
     pricesAsOf: quoteDates.length ? quoteDates.sort()[0] : null,
     warnings: portfolio.warnings,
