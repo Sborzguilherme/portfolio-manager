@@ -1,13 +1,27 @@
 <script setup lang="ts">
-import { h } from 'vue'
+import { h, ref } from 'vue'
 import { NDataTable, NProgress, useThemeVars, type DataTableColumns } from 'naive-ui'
 import { formatCurrency } from '@/lib/format'
 import CategoryLabel from '@/modules/expenses/components/CategoryLabel.vue'
+import PurchaseInstallments from './PurchaseInstallments.vue'
 import type { InstallmentPurchase } from '../types'
 
 defineProps<{ purchases: InstallmentPurchase[]; loading?: boolean }>()
 
 const themeVars = useThemeVars()
+
+// Clicking anywhere on a row opens or closes it, not just its arrow
+const expanded = ref<string[]>([])
+const rowProps = (row: InstallmentPurchase) => ({
+  style: 'cursor: pointer',
+  onClick: (event: MouseEvent) => {
+    // The arrow toggles the row itself
+    if ((event.target as HTMLElement).closest('.n-data-table-expand-trigger')) return
+    expanded.value = expanded.value.includes(row.id)
+      ? expanded.value.filter((id) => id !== row.id)
+      : [...expanded.value, row.id]
+  },
+})
 
 /** '2028-07' -> 'Jul 2028' */
 const monthLabel = (month: string) => {
@@ -19,6 +33,11 @@ const monthLabel = (month: string) => {
 }
 
 const columns: DataTableColumns<InstallmentPurchase> = [
+  // Opens a row to list every installment: paid, left to pay, and what each cost
+  {
+    type: 'expand',
+    renderExpand: (row) => h(PurchaseInstallments, { purchase: row }),
+  },
   {
     title: 'Purchase',
     key: 'description',
@@ -73,10 +92,12 @@ const columns: DataTableColumns<InstallmentPurchase> = [
 
 <template>
   <NDataTable
+    v-model:expanded-row-keys="expanded"
     :columns="columns"
     :data="purchases"
     :loading="loading"
-    :row-key="(row: InstallmentPurchase) => `${row.description}|${row.lastPaymentMonth}`"
+    :row-key="(row: InstallmentPurchase) => row.id"
+    :row-props="rowProps"
     :bordered="false"
     size="small"
   >

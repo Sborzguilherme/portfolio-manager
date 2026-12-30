@@ -1,5 +1,28 @@
+/** One installment of a purchase, paid or still to pay */
+export type PurchaseInstallment = {
+  /** Which installment this is: 3 of 10 */
+  current: number
+  /** The expense row; null when the installment was never recorded */
+  _id: string | null
+  /** 'YYYY-MM-DD', when it was charged to the card */
+  date: string | null
+  /** 'YYYY-MM', the card bill it is paid with: the month after it's charged */
+  paymentMonth: string | null
+  /** What was or will be paid */
+  value: number | null
+  /**
+   * paid: its bill month is over; due: still to pay; unrecorded: no expense has this number,
+   * e.g. it was paid before the statements that were imported
+   */
+  status: 'paid' | 'due' | 'unrecorded'
+  /** How much less than a regular installment was paid, e.g. paid early at a discount */
+  saved: number | null
+}
+
 /** A purchase paid in installments that still has some left to pay */
 export type InstallmentPurchase = {
+  /** Identifies the purchase */
+  id: string
   description: string
   category: string
   /** Value of the next installment */
@@ -12,6 +35,14 @@ export type InstallmentPurchase = {
   nextPaymentMonth: string
   /** 'YYYY-MM', when the last installment is paid */
   lastPaymentMonth: string
+  /** The usual installment value: the most common one */
+  regularValue: number
+  /** Sum of the installments already paid */
+  paidAmount: number
+  /** Sum of what was saved on installments paid for less than the regular value */
+  savedAmount: number
+  /** Every installment from 1 to the total, in order */
+  installments: PurchaseInstallment[]
 }
 
 /** One installment due in a month */
