@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue'
+import { computed, h, ref, type Ref } from 'vue'
 import {
   NAlert,
   NButton,
@@ -15,8 +15,8 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { useDeleteFixedIncome, useDeleteRedemption, useFixedIncome } from '../queries'
-import { FIXED_KIND_LABELS, rateLabel } from '../palette'
-import type { FixedIncome, FixedIncomeStatus } from '../types'
+import { FIXED_KIND_LABELS, rateLabel, rateNumber } from '../palette'
+import type { FixedIncome, FixedIncomeKind, FixedIncomeStatus } from '../types'
 import FixedIncomeFormDialog from '../components/FixedIncomeFormDialog.vue'
 import GainText from '../components/GainText.vue'
 import IconAction from '../components/IconAction.vue'
@@ -27,6 +27,7 @@ const { data, isPending, isError, error, refetch } = useFixedIncome()
 
 const showClosed = ref(false)
 const expanded = ref<string[]>([])
+const expandedPurchases = ref<string[]>([])
 
 const all = computed(() => data.value?.fixedIncome ?? [])
 const closedCount = computed(() => all.value.filter((f) => f.status !== 'open').length)
@@ -42,6 +43,60 @@ const totals = computed(() => {
     gainPercent: invested ? ((value - invested) / invested) * 100 : null,
   }
 })
+
+/** Purchases of the same bond (or the same named application), shown as one row */
+type Group = {
+  key: string
+  name: string
+  kind: FixedIncomeKind
+  taxFree: boolean
+  items: FixedIncome[]
+  status: FixedIncomeStatus
+  amount: number
+  value: number
+  gain: number
+}
+
+// Tesouro purchases group by bond and maturity, the rest by name
+const groupKey = (f: FixedIncome) =>
+  f.treasuryBond ? `${f.treasuryBond}|${f.maturity}` : `${f.kind}|${f.name.trim().toLowerCase()}`
+
+const groups = computed<Group[]>(() => {
+  const byKey = new Map<string, FixedIncome[]>()
+  for (const f of shown.value) byKey.set(groupKey(f), [...(byKey.get(groupKey(f)) ?? []), f])
+  return [...byKey.entries()].map(([key, items]) => {
+    items.sort((a, b) => a.investedAt.localeCompare(b.investedAt))
+    const open = items.filter((f) => f.status === 'open')
+    return {
+      key,
+      name: items[0].name,
+      kind: items[0].kind,
+      taxFree: items[0].taxFree,
+      items,
+      status: open.length ? 'open' : items.at(-1)!.status,
+      amount: items.reduce((s, f) => s + f.amount, 0),
+      value: open.reduce((s, f) => s + f.value, 0),
+      gain: items.reduce((s, f) => s + f.gain, 0),
+    }
+  })
+})
+
+/** One rate, or the lowest to highest when purchases were made at different rates */
+function groupRate(group: Group) {
+  const rates = group.items.map((f) => f.rate)
+  const low = Math.min(...rates)
+  const high = Math.max(...rates)
+  const { index } = group.items[0]
+  if (low === high) return rateLabel({ index, rate: low })
+  // 'IPCA + 6,16%' and 'IPCA + 6,34%' -> 'IPCA + 6,16–6,34%'
+  return rateLabel({ index, rate: low }).replace(
+    rateNumber(low),
+    `${rateNumber(low)}–${rateNumber(high)}`,
+  )
+}
+
+/** '2024-05-08' -> '05-2024' */
+const monthOf = (date: string) => `${date.slice(5, 7)}-${date.slice(0, 4)}`
 
 const STATUS_LABELS: Record<FixedIncomeStatus, string> = {
   open: 'Open',
@@ -148,37 +203,47 @@ function renderDetail(row: FixedIncome) {
   ])
 }
 
-const columns = computed<DataTableColumns<FixedIncome>>(() => [
+const gainPercent = (gain: number, amount: number) => (amount ? (gain / amount) * 100 : null)
+
+const valueCell = (status: FixedIncomeStatus, value: number) =>
+  status === 'open'
+    ? h('span', { class: 'strong' }, formatCurrency(value))
+    : h('span', { class: 'status' }, STATUS_LABELS[status])
+
+/** The purchases of a bond bought more than once; each opens to its own detail */
+function renderPurchases(group: Group) {
+  return h('div', { class: 'purchases' }, [
+    h(NDataTable, {
+      columns: purchaseColumns,
+      data: group.items,
+      rowKey: (row: FixedIncome) => row._id,
+      rowProps: toggleRow(expandedPurchases),
+      expandedRowKeys: expandedPurchases.value,
+      'onUpdate:expandedRowKeys': (keys: (string | number)[]) =>
+        (expandedPurchases.value = keys.map(String)),
+      bordered: false,
+      size: 'small',
+    }),
+  ])
+}
+
+const purchaseColumns: DataTableColumns<FixedIncome> = [
   { type: 'expand', renderExpand: renderDetail },
   {
-    title: 'Investment',
-    key: 'name',
-    minWidth: 220,
-    sorter: (a, b) => a.name.localeCompare(b.name),
-    render: (row) =>
-      h('div', { class: 'stack' }, [
-        h('span', { class: 'strong' }, row.name),
-        h(
-          'span',
-          { class: 'sub' },
-          `${FIXED_KIND_LABELS[row.kind]}${row.taxFree ? ' · tax free' : ''}`,
-        ),
-      ]),
-  },
-  {
-    title: 'Rate',
-    key: 'rate',
-    render: (row) => rateLabel(row),
-  },
-  {
-    title: 'Invested on',
+    title: 'Bought on',
     key: 'investedAt',
-    sorter: (a, b) => a.investedAt.localeCompare(b.investedAt),
     render: (row) =>
       h('div', { class: 'stack' }, [
         h('span', formatDate(row.investedAt)),
-        h('span', { class: ['sub', row.status !== 'open' ? 'closed' : ''] }, statusNote(row)),
+        row.status !== 'open' ? h('span', { class: 'sub closed' }, statusNote(row)) : null,
       ]),
+  },
+  { title: 'Rate', key: 'rate', render: (row) => rateLabel(row) },
+  {
+    title: 'Bonds',
+    key: 'bonds',
+    align: 'right',
+    render: (row) => (row.bonds ? row.bonds.toLocaleString('pt-BR') : '—'),
   },
   {
     title: 'Invested',
@@ -190,32 +255,102 @@ const columns = computed<DataTableColumns<FixedIncome>>(() => [
     title: 'Value today',
     key: 'value',
     align: 'right',
+    render: (row) => valueCell(row.status, row.value),
+  },
+  {
+    title: 'Gain',
+    key: 'gain',
+    align: 'right',
+    render: (row) => h(GainText, { value: row.gain, percent: gainPercent(row.gain, row.amount) }),
+  },
+]
+
+const columns: DataTableColumns<Group> = [
+  {
+    type: 'expand',
+    renderExpand: (group) =>
+      group.items.length === 1 ? renderDetail(group.items[0]) : renderPurchases(group),
+  },
+  {
+    title: 'Investment',
+    key: 'name',
+    minWidth: 170,
+    sorter: (a, b) => a.name.localeCompare(b.name),
+    render: (group) =>
+      h('div', { class: 'stack' }, [
+        h('span', { class: 'strong' }, group.name),
+        h(
+          'span',
+          { class: 'sub' },
+          [
+            FIXED_KIND_LABELS[group.kind],
+            group.taxFree ? 'tax free' : null,
+            group.items.length > 1 ? `${group.items.length} purchases` : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+      ]),
+  },
+  { title: 'Rate', key: 'rate', render: groupRate },
+  {
+    title: 'Invested on',
+    key: 'investedAt',
+    sorter: (a, b) => a.items[0].investedAt.localeCompare(b.items[0].investedAt),
+    render: (group) => {
+      const first = group.items[0]
+      const last = group.items.at(-1)!
+      // The group's status line: the open purchase's maturity, or how the last one ended
+      const note = statusNote(group.items.find((f) => f.status === 'open') ?? last)
+      return h('div', { class: 'stack' }, [
+        h(
+          'span',
+          first === last
+            ? formatDate(first.investedAt)
+            : `${monthOf(first.investedAt)} to ${monthOf(last.investedAt)}`,
+        ),
+        h('span', { class: ['sub', group.status !== 'open' ? 'closed' : ''] }, note),
+      ])
+    },
+  },
+  {
+    title: 'Invested',
+    key: 'amount',
+    align: 'right',
+    render: (group) => formatCurrency(group.amount),
+  },
+  {
+    title: 'Value today',
+    key: 'value',
+    align: 'right',
     defaultSortOrder: 'descend',
     sorter: (a, b) => a.value - b.value,
-    render: (row) =>
-      row.status === 'open'
-        ? h('span', { class: 'strong' }, formatCurrency(row.value))
-        : h('span', { class: 'status' }, STATUS_LABELS[row.status]),
+    render: (group) => valueCell(group.status, group.value),
   },
   {
     title: 'Gain',
     key: 'gain',
     align: 'right',
     sorter: (a, b) => a.gain - b.gain,
-    render: (row) =>
-      h(GainText, { value: row.gain, percent: row.amount ? (row.gain / row.amount) * 100 : null }),
+    render: (group) =>
+      h(GainText, { value: group.gain, percent: gainPercent(group.gain, group.amount) }),
   },
-])
+]
 
-const rowProps = (row: FixedIncome) => ({
-  style: 'cursor: pointer',
-  onClick: (event: MouseEvent) => {
-    if ((event.target as HTMLElement).closest('.n-data-table-expand-trigger, button')) return
-    expanded.value = expanded.value.includes(row._id)
-      ? expanded.value.filter((id) => id !== row._id)
-      : [...expanded.value, row._id]
-  },
-})
+/** Clicking anywhere on a row opens it, except on its buttons */
+function toggleRow<T extends { _id?: string; key?: string }>(keys: Ref<string[]>) {
+  return (row: T) => ({
+    style: 'cursor: pointer',
+    onClick: (event: MouseEvent) => {
+      if ((event.target as HTMLElement).closest('.n-data-table-expand-trigger, button')) return
+      const key = (row._id ?? row.key)!
+      keys.value = keys.value.includes(key)
+        ? keys.value.filter((k) => k !== key)
+        : [...keys.value, key]
+    },
+  })
+}
+const rowProps = toggleRow<Group>(expanded)
 </script>
 
 <template>
@@ -263,9 +398,9 @@ const rowProps = (row: FixedIncome) => ({
     <NDataTable
       v-model:expanded-row-keys="expanded"
       :columns="columns"
-      :data="shown"
+      :data="groups"
       :loading="isPending"
-      :row-key="(row: FixedIncome) => row._id"
+      :row-key="(row: Group) => row.key"
       :row-props="rowProps"
       :bordered="false"
       :scroll-x="900"
@@ -342,6 +477,14 @@ const rowProps = (row: FixedIncome) => ({
   border-radius: 999px;
   background: var(--pm-soft);
   color: var(--pm-text-muted);
+  font-size: 0.8rem;
+}
+
+:deep(.purchases) {
+  padding: 0 0 0.5rem 2rem;
+}
+
+:deep(.purchases .n-data-table-th) {
   font-size: 0.8rem;
 }
 

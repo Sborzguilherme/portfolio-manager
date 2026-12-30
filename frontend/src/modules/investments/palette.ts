@@ -101,7 +101,8 @@ export const TREASURY_BONDS: { value: string; index: RateIndex }[] = [
   { value: 'Tesouro Educa+', index: 'ipca' },
 ]
 
-const rateNumber = (rate: number) => rate.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
+export const rateNumber = (rate: number) =>
+  rate.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 
 /** '110% CDI', 'IPCA + 6%', '12% a year' */
 export function rateLabel({ index, rate }: { index: RateIndex; rate: number }) {
