@@ -85,14 +85,28 @@ const retryBalance = () => {
 const emergencyValue = computed(() => investments.data.value?.emergencyFund?.value ?? 0)
 const { isDark } = useThemeMode()
 const emergencyColor = computed(() => EMERGENCY_COLORS[isDark.value ? 'dark' : 'light'])
-const netWorth = computed(() => investmentsValue.value + emergencyValue.value - totalOwed.value)
-/** The bars share one scale: the largest fills the track */
-const scale = computed(
-  () => Math.max(investmentsValue.value, emergencyValue.value, totalOwed.value) || 1,
-)
+/** Everything invested: the portfolio plus the emergency fund */
+const totalInvested = computed(() => investmentsValue.value + emergencyValue.value)
+const netWorth = computed(() => totalInvested.value - totalOwed.value)
+/** Both bars share one scale: the larger of the two fills the track */
+const scale = computed(() => Math.max(totalInvested.value, totalOwed.value) || 1)
 const widthOf = (value: number) => `${(value / scale.value) * 100}%`
-const coverage = computed(() =>
-  totalOwed.value ? (investmentsValue.value + emergencyValue.value) / totalOwed.value : null,
+const coverage = computed(() => (totalOwed.value ? totalInvested.value / totalOwed.value : null))
+const investedParts = computed(() =>
+  [
+    {
+      key: 'portfolio',
+      label: 'Portfolio',
+      value: investmentsValue.value,
+      color: 'var(--pm-accent)',
+    },
+    {
+      key: 'emergency',
+      label: 'Emergency fund',
+      value: emergencyValue.value,
+      color: emergencyColor.value,
+    },
+  ].filter((part) => part.value > 0),
 )
 const emergencyCoverage = computed(() =>
   totalOwed.value && emergencyValue.value ? emergencyValue.value / totalOwed.value : null,
@@ -120,10 +134,19 @@ const emergencyCoverage = computed(() =>
           <div class="pm-kpi-value" :class="netWorth >= 0 ? 'positive' : 'negative'">
             {{ netWorth < 0 ? '−' : '' }}{{ formatCurrency(Math.abs(netWorth)) }}
           </div>
+          <dl class="equation">
+            <div>
+              <dt>Investments</dt>
+              <dd>{{ formatCurrency(totalInvested) }}</dd>
+            </div>
+            <div>
+              <dt>Debts</dt>
+              <dd>−{{ formatCurrency(totalOwed) }}</dd>
+            </div>
+          </dl>
           <div class="pm-kpi-note">
             <template v-if="coverage !== null">
-              Your investments{{ emergencyValue ? ' and emergency fund' : '' }} cover
-              {{ formatPercent(coverage * 100) }} of what you owe<template
+              Your investments cover {{ formatPercent(coverage * 100) }} of what you owe<template
                 v-if="emergencyCoverage !== null"
                 >; the emergency fund alone, {{ formatPercent(emergencyCoverage * 100) }}</template
               >
@@ -139,26 +162,21 @@ const emergencyCoverage = computed(() =>
           <RouterLink :to="{ name: 'investments' }" class="row">
             <div class="row-head">
               <span class="row-name">Investments</span>
-              <span class="row-value">{{ formatCurrency(investmentsValue) }}</span>
+              <span class="row-value">{{ formatCurrency(totalInvested) }}</span>
             </div>
             <div class="track" aria-hidden="true">
               <span
+                v-for="part in investedParts"
+                :key="part.key"
                 class="segment"
-                :style="{ width: widthOf(investmentsValue), background: 'var(--pm-accent)' }"
+                :style="{ width: widthOf(part.value), background: part.color }"
               />
             </div>
-          </RouterLink>
-
-          <RouterLink v-if="emergencyValue" :to="{ name: 'investments-emergency' }" class="row">
-            <div class="row-head">
-              <span class="row-name">Emergency fund</span>
-              <span class="row-value">{{ formatCurrency(emergencyValue) }}</span>
-            </div>
-            <div class="track" aria-hidden="true">
-              <span
-                class="segment"
-                :style="{ width: widthOf(emergencyValue), background: emergencyColor }"
-              />
+            <div class="legend">
+              <span v-for="part in investedParts" :key="part.key" class="key">
+                <span class="swatch" :style="{ background: part.color }" />
+                {{ part.label }} {{ formatCurrency(part.value) }}
+              </span>
             </div>
           </RouterLink>
 
@@ -187,9 +205,9 @@ const emergencyCoverage = computed(() =>
     </div>
 
     <p class="hint">
-      Investments and the emergency fund at today's value, fixed income before tax, minus everything
-      you still owe: the mortgage balance, card installments and open contracts. The home itself
-      isn't counted.
+      Investments are the portfolio plus the emergency fund, at today's value with fixed income
+      before tax. Debts are everything you still owe: the mortgage balance, card installments and
+      open contracts. The home itself isn't counted.
     </p>
   </NCard>
 
@@ -222,7 +240,7 @@ const emergencyCoverage = computed(() =>
     </ModuleCard>
 
     <ModuleCard
-      title="Investments"
+      title="Portfolio"
       :to="{ name: 'investments' }"
       :loading="investments.isPending.value"
       :error="investments.isError.value ? errorMessage(investments.error.value) : null"
@@ -338,6 +356,30 @@ const emergencyCoverage = computed(() =>
 .segment {
   display: block;
   height: 100%;
+}
+
+.equation {
+  display: grid;
+  gap: 0.15rem;
+  max-width: 260px;
+  margin: 0.6rem 0 0.5rem;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.equation div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.equation dt {
+  color: var(--pm-text-muted);
+}
+
+.equation dd {
+  margin: 0;
+  color: var(--pm-text-strong);
 }
 
 .legend {
