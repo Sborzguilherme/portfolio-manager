@@ -41,7 +41,16 @@ export const navRoutes: NavRoute[] = [
     path: '/investments',
     name: 'investments',
     component: () => import('@/modules/investments/pages/InvestmentsSummaryPage.vue'),
-    meta: { title: 'Investments', icon: TrendingUpOutline },
+    meta: {
+      title: 'Investments',
+      icon: TrendingUpOutline,
+      children: [
+        { name: 'investments', title: 'Summary' },
+        { name: 'investments-positions', title: 'Stocks & FIIs' },
+        { name: 'investments-fixed-income', title: 'Fixed income' },
+        { name: 'investments-income', title: 'Income' },
+      ],
+    },
   },
   {
     path: '/debts',
@@ -75,6 +84,24 @@ const router = createRouter({
       name: 'expenses-summary',
       component: () => import('@/modules/expenses/pages/ExpensesSummaryPage.vue'),
       meta: { title: 'Expenses summary' },
+    },
+    {
+      path: '/investments/positions',
+      name: 'investments-positions',
+      component: () => import('@/modules/investments/pages/PositionsPage.vue'),
+      meta: { title: 'Stocks & FIIs' },
+    },
+    {
+      path: '/investments/fixed-income',
+      name: 'investments-fixed-income',
+      component: () => import('@/modules/investments/pages/FixedIncomePage.vue'),
+      meta: { title: 'Fixed income' },
+    },
+    {
+      path: '/investments/income',
+      name: 'investments-income',
+      component: () => import('@/modules/investments/pages/IncomePage.vue'),
+      meta: { title: 'Investment income' },
     },
     {
       path: '/debts/installments',

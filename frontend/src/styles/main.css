@@ -72,6 +72,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* The investments dialogs (NModal class="investment-dialog") */
+.investment-dialog {
+  width: min(600px, calc(100vw - 2rem));
+}
+
 /* Small headline-number building blocks, reused by summary pages */
 .pm-kpi-label {
   color: var(--pm-text-muted);

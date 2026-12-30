@@ -1,0 +1,279 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import {
+  NButton,
+  NCheckbox,
+  NDatePicker,
+  NForm,
+  NFormItem,
+  NInput,
+  NInputNumber,
+  NModal,
+  NSelect,
+  useMessage,
+  type FormInst,
+  type FormRules,
+} from 'naive-ui'
+import { errorMessage } from '@/api/client'
+import { DATE_PICKER_FORMAT } from '@/lib/format'
+import { formatMoney, parseMoney, today } from '@/modules/debts/moneyInput'
+import { useCreateFixedIncome, useUpdateFixedIncome } from '../queries'
+import { BROKER_LABELS, FIXED_KIND_LABELS, INDEX_LABELS, rateLabel, toOptions } from '../palette'
+import type { Broker, FixedIncome, FixedIncomeKind, RateIndex } from '../types'
+
+/** Add or edit a fixed-income application: its value follows its rate */
+const props = defineProps<{ investment: FixedIncome | null }>()
+const show = defineModel<boolean>('show', { required: true })
+
+type FormModel = {
+  name: string
+  kind: FixedIncomeKind
+  broker: Broker
+  index: RateIndex
+  rate: number | null
+  investedAt: string | null
+  amount: number | null
+  maturity: string | null
+  taxFree: boolean
+}
+
+const empty = (): FormModel => ({
+  name: '',
+  kind: 'cdb',
+  broker: 'btg',
+  index: 'cdi',
+  rate: null,
+  investedAt: today(),
+  amount: null,
+  maturity: null,
+  taxFree: false,
+})
+
+const message = useMessage()
+const formRef = ref<FormInst | null>(null)
+const model = ref<FormModel>(empty())
+const isEdit = computed(() => props.investment !== null)
+
+watch(show, (open) => {
+  if (!open) return
+  const i = props.investment
+  model.value = i
+    ? {
+        name: i.name,
+        kind: i.kind,
+        broker: i.broker,
+        index: i.index,
+        rate: i.rate,
+        investedAt: i.investedAt,
+        amount: i.amount,
+        maturity: i.maturity,
+        taxFree: i.taxFree,
+      }
+    : empty()
+  formRef.value?.restoreValidation()
+})
+
+// LCI and LCA pay no income tax; a Tesouro Selic usually pays 100% of Selic
+function onKindChange(kind: FixedIncomeKind) {
+  model.value.kind = kind
+  model.value.taxFree = kind === 'lci' || kind === 'lca'
+  if (kind === 'tesouro' && model.value.index === 'cdi') model.value.index = 'selic'
+}
+
+const RATE_HINT: Record<RateIndex, { placeholder: string; suffix: string }> = {
+  cdi: { placeholder: '110', suffix: '% of CDI' },
+  selic: { placeholder: '100', suffix: '% of Selic' },
+  ipca: { placeholder: '6', suffix: '% a year + IPCA' },
+  pre: { placeholder: '12', suffix: '% a year' },
+}
+const rateHint = computed(() => RATE_HINT[model.value.index])
+
+const rules: FormRules = {
+  name: { required: true, trigger: ['input', 'blur'], message: 'Give it a name' },
+  rate: {
+    required: true,
+    trigger: ['input', 'blur'],
+    validator: (_rule, value: number | null) =>
+      value !== null && value >= 0 ? true : new Error('Enter the rate'),
+  },
+  investedAt: { required: true, trigger: 'change', message: 'Pick a date' },
+  amount: {
+    required: true,
+    trigger: ['input', 'blur'],
+    validator: (_rule, value: number | null) =>
+      value !== null && value > 0 ? true : new Error('Enter an amount greater than 0'),
+  },
+  maturity: {
+    trigger: 'change',
+    validator: (_rule, value: string | null) =>
+      !value || !model.value.investedAt || value > model.value.investedAt
+        ? true
+        : new Error('Must be after the investment date'),
+  },
+}
+
+const createFixedIncome = useCreateFixedIncome()
+const updateFixedIncome = useUpdateFixedIncome()
+const saving = computed(
+  () => createFixedIncome.isPending.value || updateFixedIncome.isPending.value,
+)
+
+async function save() {
+  try {
+    await formRef.value?.validate()
+  } catch {
+    return
+  }
+  const m = model.value
+  const input = {
+    name: m.name.trim(),
+    kind: m.kind,
+    broker: m.broker,
+    index: m.index,
+    rate: m.rate as number,
+    investedAt: m.investedAt as string,
+    amount: m.amount as number,
+    maturity: m.maturity,
+    taxFree: m.taxFree,
+  }
+  try {
+    if (props.investment) {
+      await updateFixedIncome.mutateAsync({ id: props.investment._id, input })
+      message.success('Investment saved')
+    } else {
+      await createFixedIncome.mutateAsync(input)
+      message.success(`${input.name} added at ${rateLabel(input)}`)
+    }
+    show.value = false
+  } catch (error) {
+    message.error(errorMessage(error))
+  }
+}
+</script>
+
+<template>
+  <NModal
+    v-model:show="show"
+    preset="card"
+    :title="isEdit ? 'Edit investment' : 'Add fixed income'"
+    :mask-closable="!saving"
+    :close-on-esc="!saving"
+    class="investment-dialog"
+  >
+    <NForm ref="formRef" :model="model" :rules="rules" @submit.prevent="save">
+      <NFormItem label="Name" path="name">
+        <NInput v-model:value="model.name" placeholder="e.g. CDB Banco Inter 2028" />
+      </NFormItem>
+      <div class="row">
+        <NFormItem label="Kind" path="kind" class="grow">
+          <NSelect
+            :value="model.kind"
+            :options="toOptions(FIXED_KIND_LABELS)"
+            @update:value="onKindChange"
+          />
+        </NFormItem>
+        <NFormItem label="Broker" path="broker" class="grow">
+          <NSelect v-model:value="model.broker" :options="toOptions(BROKER_LABELS)" />
+        </NFormItem>
+      </div>
+      <div class="row">
+        <NFormItem label="Earns" path="index" class="grow">
+          <NSelect v-model:value="model.index" :options="toOptions(INDEX_LABELS)" />
+        </NFormItem>
+        <NFormItem label="Rate" path="rate" class="grow">
+          <NInputNumber
+            v-model:value="model.rate"
+            :show-button="false"
+            :min="0"
+            :placeholder="rateHint.placeholder"
+            class="full"
+          >
+            <template #suffix>{{ rateHint.suffix }}</template>
+          </NInputNumber>
+        </NFormItem>
+      </div>
+      <div class="row">
+        <NFormItem label="Amount invested" path="amount" class="grow">
+          <NInputNumber
+            v-model:value="model.amount"
+            :show-button="false"
+            :parse="parseMoney"
+            :format="formatMoney"
+            placeholder="0,00"
+            class="full"
+          >
+            <template #prefix>R$</template>
+          </NInputNumber>
+        </NFormItem>
+        <NFormItem label="Invested on" path="investedAt">
+          <NDatePicker
+            v-model:formatted-value="model.investedAt"
+            type="date"
+            value-format="yyyy-MM-dd"
+            :format="DATE_PICKER_FORMAT"
+            class="date"
+          />
+        </NFormItem>
+        <NFormItem label="Maturity" path="maturity">
+          <NDatePicker
+            v-model:formatted-value="model.maturity"
+            type="date"
+            value-format="yyyy-MM-dd"
+            :format="DATE_PICKER_FORMAT"
+            clearable
+            placeholder="None"
+            class="date"
+          />
+        </NFormItem>
+      </div>
+      <NCheckbox v-model:checked="model.taxFree">No income tax (LCI, LCA)</NCheckbox>
+      <p class="hint">
+        Its value is worked out every day from Banco Central's CDI, Selic or IPCA, before income
+        tax. On its maturity date the money counts as paid back.
+      </p>
+      <button type="submit" hidden />
+    </NForm>
+
+    <template #footer>
+      <div class="footer">
+        <NButton :disabled="saving" @click="show = false">Cancel</NButton>
+        <NButton type="primary" :loading="saving" @click="save">
+          {{ isEdit ? 'Save' : 'Add investment' }}
+        </NButton>
+      </div>
+    </template>
+  </NModal>
+</template>
+
+<style scoped>
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.grow {
+  flex: 1;
+  min-width: 150px;
+}
+
+.date {
+  width: 150px;
+}
+
+.full {
+  width: 100%;
+}
+
+.hint {
+  margin: 0.5rem 0 0;
+  color: var(--pm-text-muted);
+  font-size: 0.85rem;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+</style>

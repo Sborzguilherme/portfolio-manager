@@ -1,6 +1,14 @@
 import { computed } from 'vue'
 import { useThemeMode } from '@/theme/mode'
-import type { AssetClass, IncomeKind } from './types'
+import type {
+  AssetClass,
+  AssetKind,
+  Broker,
+  FixedIncomeKind,
+  IncomeKind,
+  RateIndex,
+  TradeSide,
+} from './types'
 
 /**
  * The categorical hues in their fixed order, each with a step for the light and the dark
@@ -61,3 +69,42 @@ export function monthName(month: string, style: 'long' | 'short' = 'long') {
 /** 12.345 -> '12,3%' */
 export const formatPercent = (value: number) =>
   `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`
+
+export const KIND_LABELS: Record<AssetKind, string> = { stock: 'Stock', fii: 'FII', etf: 'ETF' }
+export const BROKER_LABELS: Record<Broker, string> = {
+  btg: 'BTG Pactual',
+  itau: 'Itaú',
+  other: 'Other',
+}
+export const SIDE_LABELS: Record<TradeSide, string> = {
+  buy: 'Buy',
+  sell: 'Sell',
+  bonus: 'Split / bonus',
+}
+export const FIXED_KIND_LABELS: Record<FixedIncomeKind, string> = {
+  cdb: 'CDB',
+  lci: 'LCI',
+  lca: 'LCA',
+  tesouro: 'Tesouro',
+  debenture: 'Debenture',
+  other: 'Other',
+}
+export const INDEX_LABELS: Record<RateIndex, string> = {
+  cdi: '% of CDI',
+  selic: '% of Selic',
+  ipca: 'IPCA +',
+  pre: 'Fixed rate',
+}
+
+const rateNumber = (rate: number) => rate.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
+
+/** '110% CDI', 'IPCA + 6%', '12% a year' */
+export function rateLabel({ index, rate }: { index: RateIndex; rate: number }) {
+  if (index === 'cdi') return `${rateNumber(rate)}% CDI`
+  if (index === 'selic') return `${rateNumber(rate)}% Selic`
+  if (index === 'ipca') return `IPCA + ${rateNumber(rate)}%`
+  return `${rateNumber(rate)}% a year`
+}
+
+export const toOptions = <K extends string>(labels: Record<K, string>) =>
+  (Object.entries(labels) as [K, string][]).map(([value, label]) => ({ value, label }))
