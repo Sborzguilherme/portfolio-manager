@@ -117,7 +117,7 @@ function groupRate(group: Group) {
 const monthOf = (date: string) => `${date.slice(5, 7)}-${date.slice(0, 4)}`
 
 // --- Emergency fund: how many months of spending it would pay for
-const { monthlySpending } = useMonthlySpending(isEmergency)
+const { monthlySpending, basis: spendingBasis } = useMonthlySpending(isEmergency)
 const { isDark } = useThemeMode()
 const emergencyColor = computed(() => EMERGENCY_COLORS[isDark.value ? 'dark' : 'light'])
 
@@ -419,6 +419,7 @@ const rowProps = toggleRow<Group>(expanded)
     <EmergencyFundProgress
       :value="totals.value"
       :monthly-spending="monthlySpending"
+      :basis="spendingBasis"
       :color="emergencyColor"
     />
   </NCard>

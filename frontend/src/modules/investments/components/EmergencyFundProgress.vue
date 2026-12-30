@@ -3,13 +3,15 @@ import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
 import { CheckmarkCircle } from '@vicons/ionicons5'
 import { formatCurrency } from '@/lib/format'
-import { EMERGENCY_MILESTONES, SPENDING_MONTHS } from '../emergency'
+import { EMERGENCY_MILESTONES } from '../emergency'
 
 /** How many months of spending the emergency fund covers, against the 3, 6 and 12 month goals */
 const props = defineProps<{
   value: number
-  /** Average monthly spending; null when there's none recorded */
+  /** Monthly spending; null when there's none recorded */
   monthlySpending: number | null
+  /** How it was worked out, e.g. "your average over the last 3 full months" */
+  basis: string
   /** Fill color of the bar */
   color?: string
 }>()
@@ -17,8 +19,9 @@ const props = defineProps<{
 const LAST = EMERGENCY_MILESTONES[EMERGENCY_MILESTONES.length - 1]
 
 const covered = computed(() => (props.monthlySpending ? props.value / props.monthlySpending : null))
+// Rounded down, so it never reads 3 months while the 3 month goal is still short
 const formatMonths = (months: number) =>
-  months.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+  (Math.floor(months * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
 
 const milestones = computed(() =>
   EMERGENCY_MILESTONES.map((months) => {
@@ -93,8 +96,7 @@ const next = computed(() => milestones.value.find((m) => !m.reached))
 
     <p class="pm-kpi-note">
       <template v-if="monthlySpending !== null">
-        Months of spending, at {{ formatCurrency(monthlySpending) }} a month: your average over the
-        last {{ SPENDING_MONTHS }} full months.
+        Months of spending, at {{ formatCurrency(monthlySpending) }} a month: {{ basis }}.
       </template>
       <template v-else>Record some expenses to see how many months of spending it covers.</template>
     </p>

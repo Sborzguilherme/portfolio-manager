@@ -56,6 +56,6 @@ export const expenseCategoriesApi = {
 /** Expense settings, managed in the Admin page */
 export const expenseSettingsApi = {
   get: () => api.get<ExpenseSettings>('/admin/expense-settings'),
-  update: (changes: ExpenseSettings) =>
+  update: (changes: Partial<ExpenseSettings>) =>
     api.patch<ExpenseSettings>('/admin/expense-settings', changes),
 }

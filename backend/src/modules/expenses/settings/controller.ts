@@ -15,8 +15,9 @@ export async function getSettings(_req: Request, res: Response, next: NextFuncti
 
 export async function updateSettings(req: Request, res: Response, next: NextFunction) {
   try {
-    const { investmentPercent } = req.body as UpdateSettingsDto;
-    return res.status(StatusCodes.OK).send(await SettingsModel.update({ investmentPercent }));
+    // Only what was sent changes; the rest keeps its saved value
+    const changes = req.body as UpdateSettingsDto;
+    return res.status(StatusCodes.OK).send(await SettingsModel.update(changes));
   } catch (error) {
     next(toAPIError(error, updateSettings.name));
     return true;

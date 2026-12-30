@@ -92,9 +92,17 @@ export type CategoryChanges = {
 }
 
 /** GET/PATCH /admin/expense-settings */
+/** How the monthly spending behind the emergency fund goals is worked out */
+export type MonthlySpending =
+  /** The average of the last `months` full months, before the current one */
+  | { mode: 'average'; months: number }
+  /** A set amount, for when recent months aren't typical */
+  | { mode: 'fixed'; amount: number }
+
 export type ExpenseSettings = {
   /** Share of each month's income to invest, 0-100; null until it's set */
   investmentPercent: number | null
+  monthlySpending: MonthlySpending
 }
 
 export type ConfiguredCategoryList = {

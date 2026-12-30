@@ -248,6 +248,7 @@ const goals = computed(() => {
       <EmergencyFundProgress
         :value="emergencyValue"
         :monthly-spending="spending.monthlySpending.value"
+        :basis="spending.basis.value"
         :color="emergencyColor"
       />
 

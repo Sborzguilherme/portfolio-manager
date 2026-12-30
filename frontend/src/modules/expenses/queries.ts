@@ -177,7 +177,7 @@ export function useExpenseSettings() {
 export function useUpdateExpenseSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (changes: ExpenseSettings) => expenseSettingsApi.update(changes),
+    mutationFn: (changes: Partial<ExpenseSettings>) => expenseSettingsApi.update(changes),
     onSuccess: (settings) => queryClient.setQueryData(expenseKeys.settings(), settings),
   })
 }
