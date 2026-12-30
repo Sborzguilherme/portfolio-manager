@@ -10,6 +10,8 @@ import { formatCurrency } from '@/lib/format'
 import { useExpenseSummary } from '@/modules/expenses/queries'
 import { useInvestmentsSummary } from '@/modules/investments/queries'
 import { EMERGENCY_COLORS, formatPercent } from '@/modules/investments/palette'
+import { EMERGENCY_MILESTONES, useMonthlySpending } from '@/modules/investments/emergency'
+import EmergencyFundProgress from '@/modules/investments/components/EmergencyFundProgress.vue'
 import { useThemeMode } from '@/theme/mode'
 import { useContracts, useInstallmentDebts, useMortgage } from '@/modules/debts/queries'
 import {
@@ -111,6 +113,26 @@ const investedParts = computed(() =>
 const emergencyCoverage = computed(() =>
   totalOwed.value && emergencyValue.value ? emergencyValue.value / totalOwed.value : null,
 )
+
+// --- Emergency fund goals, and what clearing every debt on top of each one takes
+const spending = useMonthlySpending()
+const goalsPending = computed(() => balancePending.value || spending.isPending.value)
+const goalsFailed = computed(() =>
+  investments.isError.value ? investments : (debtsFailed.value ?? spending.failed.value ?? null),
+)
+const retryGoals = () => {
+  if (investments.isError.value) investments.refetch()
+  retryDebts()
+  spending.retry()
+}
+const goals = computed(() => {
+  const perMonth = spending.monthlySpending.value
+  if (perMonth === null) return []
+  return EMERGENCY_MILESTONES.map((months) => {
+    const toFund = Math.max(0, months * perMonth - emergencyValue.value)
+    return { months, toFund, total: totalOwed.value + toFund }
+  })
+})
 </script>
 
 <template>
@@ -209,6 +231,52 @@ const emergencyCoverage = computed(() =>
       before tax. Debts are everything you still owe: the mortgage balance, card installments and
       open contracts. The home itself isn't counted.
     </p>
+  </NCard>
+
+  <NCard :bordered="false" class="section">
+    <template #header>
+      <RouterLink :to="{ name: 'investments-emergency' }" class="card-title">
+        Emergency fund
+      </RouterLink>
+    </template>
+    <div v-if="goalsFailed" class="error-body">
+      <span>Could not load: {{ errorMessage(goalsFailed.error.value) }}</span>
+      <NButton size="small" @click="retryGoals">Try again</NButton>
+    </div>
+    <NSkeleton v-else-if="goalsPending" text :repeat="5" />
+    <div v-else class="goals">
+      <EmergencyFundProgress
+        :value="emergencyValue"
+        :monthly-spending="spending.monthlySpending.value"
+        :color="emergencyColor"
+      />
+
+      <div v-if="goals.length" class="payoff">
+        <div class="pm-kpi-label">To pay off every debt and reach</div>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Goal</th>
+              <th scope="col">Debts</th>
+              <th scope="col">To the fund</th>
+              <th scope="col">You need</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="goal in goals" :key="goal.months">
+              <th scope="row">{{ goal.months }} months</th>
+              <td>{{ formatCurrency(totalOwed) }}</td>
+              <td>{{ goal.toFund ? formatCurrency(goal.toFund) : 'Reached' }}</td>
+              <td class="strong">{{ formatCurrency(goal.total) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="pm-kpi-note">
+          Everything you owe today plus what the emergency fund is missing for each goal, not
+          counting what the portfolio could cover.
+        </p>
+      </div>
+    </div>
   </NCard>
 
   <div class="cards">
@@ -408,6 +476,61 @@ const emergencyCoverage = computed(() =>
   margin: 0.75rem 0 0;
   color: var(--pm-text-muted);
   font-size: 0.85rem;
+}
+
+.card-title {
+  color: inherit;
+  text-decoration: none;
+}
+
+.card-title:hover {
+  text-decoration: underline;
+}
+
+.goals {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 1.5rem 2.5rem;
+}
+
+@media (max-width: 1100px) {
+  .goals {
+    grid-template-columns: 1fr;
+  }
+}
+
+.payoff table {
+  width: 100%;
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.payoff th,
+.payoff td {
+  padding: 0.45rem 0.25rem;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.15);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.payoff thead th {
+  color: var(--pm-text-muted);
+  font-weight: 500;
+}
+
+.payoff th:first-child {
+  text-align: left;
+}
+
+.payoff tbody th {
+  font-weight: 600;
+}
+
+.payoff .strong {
+  color: var(--pm-text-strong);
+  font-weight: 650;
 }
 
 .cards {
