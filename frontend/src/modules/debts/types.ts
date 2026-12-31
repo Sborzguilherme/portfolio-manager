@@ -144,6 +144,17 @@ export type Mortgage = {
   installments: MortgageInstallment[]
 }
 
+/** The invoice attached to a payment */
+export type PaymentInvoice = {
+  fileId: string
+  filename: string
+  contentType: string
+  /** In bytes */
+  size: number
+  /** ISO timestamp */
+  uploadedAt: string
+}
+
 /** Money paid toward a contract */
 export type ContractPayment = {
   _id: string
@@ -153,7 +164,12 @@ export type ContractPayment = {
   note: string
   /** The expense transaction recorded for it; null when it wasn't recorded here */
   expenseId: string | null
+  /** The invoice for it, if one was attached */
+  invoice: PaymentInvoice | null
 }
+
+/** Files accepted as invoices, for a file input's accept attribute */
+export const INVOICE_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif'
 
 /** A signed contract, paid in part, with the rest owed when the work is done */
 export type Contract = {

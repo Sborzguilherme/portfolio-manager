@@ -1,5 +1,8 @@
-import { api } from '@/api/client'
+import { api, buildUrl } from '@/api/client'
 import type { Contract, ContractInput, InstallmentDebts, Mortgage, PaymentInput } from './types'
+
+const invoicePath = (contractId: string, paymentId: string) =>
+  `/debt/contracts/${contractId}/payments/${paymentId}/invoice`
 
 export const debtsApi = {
   /** What's still owed on installment purchases, from the expenses */
@@ -27,4 +30,16 @@ export const debtsApi = {
   ) => api.patch<Contract>(`/debt/contracts/${contractId}/payments/${paymentId}`, input),
   deletePayment: (contractId: string, paymentId: string) =>
     api.delete<Contract>(`/debt/contracts/${contractId}/payments/${paymentId}`),
+
+  /** Attach an invoice to a payment, replacing the one it had */
+  uploadInvoice: (contractId: string, paymentId: string, file: File) => {
+    const form = new FormData()
+    form.append('invoice', file)
+    return api.put<Contract>(invoicePath(contractId, paymentId), form)
+  },
+  deleteInvoice: (contractId: string, paymentId: string) =>
+    api.delete<Contract>(invoicePath(contractId, paymentId)),
+  /** Link to the invoice itself: opens in the browser, or saves it with `download` */
+  invoiceUrl: (contractId: string, paymentId: string, download = false) =>
+    buildUrl(invoicePath(contractId, paymentId), { download: download ? 1 : undefined }),
 }

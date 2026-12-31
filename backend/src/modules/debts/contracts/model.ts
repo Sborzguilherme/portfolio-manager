@@ -5,9 +5,11 @@ import { Contract, ContractInput, ContractPayment } from './types';
 type ContractDocument = Omit<Contract, '_id'> & { _id: ObjectId };
 const Contracts = getDbClient().collection<ContractDocument>('debt_contracts');
 
+// Payments recorded before invoices existed have no invoice field
 const toContract = ({ _id, ...doc }: ContractDocument): Contract => ({
   _id: _id.toString(),
   ...doc,
+  payments: doc.payments.map((p) => ({ ...p, invoice: p.invoice ?? null })),
 });
 
 /** Newest signed first; unsigned dates last */

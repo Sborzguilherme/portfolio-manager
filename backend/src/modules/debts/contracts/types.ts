@@ -1,3 +1,8 @@
+import { StoredFile } from '../../../files';
+
+/** The invoice attached to a payment, stored in GridFS */
+export type PaymentInvoice = StoredFile;
+
 /** Money paid toward a contract */
 export type ContractPayment = {
   _id: string;
@@ -7,6 +12,8 @@ export type ContractPayment = {
   note: string;
   /** The expense transaction recorded for it; null when it was recorded some other way */
   expenseId: string | null;
+  /** The invoice for it, if one was attached */
+  invoice: PaymentInvoice | null;
 };
 
 /** A signed contract, paid in part, with the rest owed when the work is done */

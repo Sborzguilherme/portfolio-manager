@@ -50,3 +50,8 @@ export const updatePaymentSchema = z.object({
 export const deletePaymentSchema = z.object({
   params: z.object({ id: objectIdSchema, paymentId: objectIdSchema }),
 });
+
+/** Uploading, reading or removing a payment's invoice */
+export const invoiceSchema = z.object({
+  params: z.object({ id: objectIdSchema, paymentId: objectIdSchema }),
+});

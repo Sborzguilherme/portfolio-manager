@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h } from 'vue'
+import { computed, h, ref } from 'vue'
 import {
   NButton,
   NCard,
@@ -12,12 +12,27 @@ import {
   useThemeVars,
   type DataTableColumns,
 } from 'naive-ui'
-import { AddOutline, CheckmarkCircleOutline, CreateOutline, TrashOutline } from '@vicons/ionicons5'
-import { formatCurrency, formatDate } from '@/lib/format'
+import {
+  AddOutline,
+  AttachOutline,
+  CheckmarkCircleOutline,
+  CloseOutline,
+  CreateOutline,
+  DocumentTextOutline,
+  ImageOutline,
+  SwapHorizontalOutline,
+  TrashOutline,
+} from '@vicons/ionicons5'
+import { formatCurrency, formatDate, formatFileSize } from '@/lib/format'
 import CategoryLabel from '@/modules/expenses/components/CategoryLabel.vue'
-import type { Contract, ContractPayment } from '../types'
+import { debtsApi } from '../api'
+import { INVOICE_ACCEPT, type Contract, type ContractPayment } from '../types'
 
-const props = defineProps<{ contract: Contract }>()
+const props = defineProps<{
+  contract: Contract
+  /** The payment whose invoice is being uploaded or removed, to show it busy */
+  busyPaymentId?: string | null
+}>()
 
 const emit = defineEmits<{
   edit: []
@@ -25,7 +40,24 @@ const emit = defineEmits<{
   recordPayment: []
   editPayment: [payment: ContractPayment]
   deletePayment: [payment: ContractPayment]
+  uploadInvoice: [payment: ContractPayment, file: File]
+  deleteInvoice: [payment: ContractPayment]
 }>()
+
+// One hidden file input for the whole table: remember which payment it was opened for
+const fileInput = ref<HTMLInputElement | null>(null)
+const pickingFor = ref<ContractPayment | null>(null)
+function pickInvoice(payment: ContractPayment) {
+  pickingFor.value = payment
+  fileInput.value?.click()
+}
+function onFilePicked(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file && pickingFor.value) emit('uploadInvoice', pickingFor.value, file)
+  input.value = ''
+  pickingFor.value = null
+}
 
 const themeVars = useThemeVars()
 const paidOff = computed(() => props.contract.remaining === 0)
@@ -83,6 +115,56 @@ const columns: DataTableColumns<ContractPayment> = [
             },
           )
         : h('span', { class: 'muted', title: 'Not recorded as an expense here' }, '—'),
+  },
+  {
+    title: 'Invoice',
+    key: 'invoice',
+    width: 130,
+    align: 'center',
+    render: (row) => {
+      const busy = props.busyPaymentId === row._id
+      if (busy)
+        return h(NButton, { size: 'small', quaternary: true, loading: true, disabled: true })
+      const invoice = row.invoice
+      if (!invoice) return iconButton('Attach invoice', AttachOutline, () => pickInvoice(row))
+      const isImage = invoice.contentType.startsWith('image/')
+      return h('div', { class: 'row-actions' }, [
+        h(
+          NTooltip,
+          {},
+          {
+            trigger: () =>
+              h(
+                'a',
+                {
+                  class: 'invoice-link',
+                  href: debtsApi.invoiceUrl(props.contract._id, row._id),
+                  target: '_blank',
+                  rel: 'noopener',
+                  'aria-label': `Open invoice ${invoice.filename}`,
+                },
+                [
+                  h(
+                    NIcon,
+                    { size: 18 },
+                    { default: () => h(isImage ? ImageOutline : DocumentTextOutline) },
+                  ),
+                ],
+              ),
+            default: () => `${invoice.filename} · ${formatFileSize(invoice.size)}`,
+          },
+        ),
+        iconButton('Replace invoice', SwapHorizontalOutline, () => pickInvoice(row)),
+        h(
+          NPopconfirm,
+          { onPositiveClick: () => emit('deleteInvoice', row) },
+          {
+            trigger: () => iconButton('Remove invoice', CloseOutline),
+            default: () => `Remove the invoice "${invoice.filename}"?`,
+          },
+        ),
+      ])
+    },
   },
   {
     title: '',
@@ -192,6 +274,14 @@ const columns: DataTableColumns<ContractPayment> = [
     >
       <template #empty>No payments yet.</template>
     </NDataTable>
+    <input
+      ref="fileInput"
+      type="file"
+      :accept="INVOICE_ACCEPT"
+      hidden
+      aria-hidden="true"
+      @change="onFilePicked"
+    />
   </NCard>
 </template>
 
@@ -295,6 +385,18 @@ const columns: DataTableColumns<ContractPayment> = [
 
 :deep(.row-actions) {
   display: inline-flex;
+  align-items: center;
   gap: 0.25rem;
+}
+
+:deep(.invoice-link) {
+  display: inline-flex;
+  padding: 0.25rem;
+  border-radius: 50%;
+  color: v-bind('themeVars.primaryColor');
+}
+
+:deep(.invoice-link:hover) {
+  background: var(--pm-soft);
 }
 </style>

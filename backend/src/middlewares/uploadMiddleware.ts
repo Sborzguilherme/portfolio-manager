@@ -4,20 +4,23 @@ import { APIError } from '../APIError';
 import { HTTP_ERRORS } from '../constants';
 
 /**
- * Accept only files with this extension or a mimetype containing `mimeHint`. Some browsers
- * (e.g. on Windows) send CSV files as application/vnd.ms-excel, so the extension counts too.
+ * Accept only files with one of these extensions or a mimetype containing one of the hints.
+ * Some browsers (e.g. on Windows) send CSV files as application/vnd.ms-excel, so the extension
+ * counts too.
  */
-function fileTypeFilter(extension: string, mimeHint: string, label: string) {
+function fileTypeFilter(extensions: string[], mimeHints: string[], label: string) {
   return (_req, file, cb) => {
+    const name = file.originalname.toLowerCase();
     const matches =
-      file.mimetype.includes(mimeHint) || file.originalname.toLowerCase().endsWith(extension);
+      mimeHints.some((hint) => file.mimetype.includes(hint)) ||
+      extensions.some((extension) => name.endsWith(extension));
 
     if (!matches) {
       return cb(
         new APIError({
           method: 'uploadFile',
           status: HTTP_ERRORS.VALIDATION_ERROR.status,
-          message: `Invalid ${label} file: only ${extension} files are supported`,
+          message: `Invalid ${label} file: only ${extensions.join(', ')} files are supported`,
         }),
       );
     }
@@ -42,12 +45,34 @@ const diskStorage = multer.diskStorage({
 /** CSV uploads are written to ./tmp and streamed from there (the controller deletes them). */
 export const uploadMiddleware = multer({
   storage: diskStorage,
-  fileFilter: fileTypeFilter('.csv', 'csv', 'CSV'),
+  fileFilter: fileTypeFilter(['.csv'], ['csv'], 'CSV'),
 });
 
 /** PDF statements are small and parsed in one go, so they stay in memory (req.file.buffer). */
 export const pdfUploadMiddleware = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
-  fileFilter: fileTypeFilter('.pdf', 'pdf', 'PDF'),
+  fileFilter: fileTypeFilter(['.pdf'], ['pdf'], 'PDF'),
+});
+
+/** File extension to the content type it's stored and served with */
+export const ATTACHMENT_TYPES: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
+};
+
+/** Attachments such as invoices: a PDF or a photo, kept in memory until stored in GridFS */
+export const attachmentUploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: fileTypeFilter(
+    Object.keys(ATTACHMENT_TYPES),
+    [...new Set(Object.values(ATTACHMENT_TYPES))],
+    'attachment',
+  ),
 });

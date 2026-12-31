@@ -5,7 +5,13 @@ import { AddOutline } from '@vicons/ionicons5'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency } from '@/lib/format'
-import { useContracts, useDeleteContract, useDeletePayment } from '../queries'
+import {
+  useContracts,
+  useDeleteContract,
+  useDeleteInvoice,
+  useDeletePayment,
+  useUploadInvoice,
+} from '../queries'
 import type { Contract, ContractPayment } from '../types'
 import ContractCard from '../components/ContractCard.vue'
 import ContractFormDialog from '../components/ContractFormDialog.vue'
@@ -60,6 +66,31 @@ async function onDeletePayment(contract: Contract, payment: ContractPayment) {
     message.error(errorMessage(deleteError))
   }
 }
+
+// Invoices: the payment whose invoice is being uploaded or removed shows busy on its row
+const busyPaymentId = ref<string | null>(null)
+const uploadInvoice = useUploadInvoice()
+const deleteInvoice = useDeleteInvoice()
+async function whileBusy(payment: ContractPayment, run: () => Promise<string>) {
+  busyPaymentId.value = payment._id
+  try {
+    message.success(await run())
+  } catch (invoiceError) {
+    message.error(errorMessage(invoiceError))
+  } finally {
+    busyPaymentId.value = null
+  }
+}
+const onUploadInvoice = (contract: Contract, payment: ContractPayment, file: File) =>
+  whileBusy(payment, async () => {
+    await uploadInvoice.mutateAsync({ contractId: contract._id, paymentId: payment._id, file })
+    return `Invoice "${file.name}" attached`
+  })
+const onDeleteInvoice = (contract: Contract, payment: ContractPayment) =>
+  whileBusy(payment, async () => {
+    await deleteInvoice.mutateAsync({ contractId: contract._id, paymentId: payment._id })
+    return 'Invoice removed'
+  })
 </script>
 
 <template>
@@ -112,11 +143,14 @@ async function onDeletePayment(contract: Contract, payment: ContractPayment) {
       v-else
       :key="contract._id"
       :contract="contract"
+      :busy-payment-id="busyPaymentId"
       @edit="openContractForm(contract)"
       @delete="onDeleteContract(contract)"
       @record-payment="openPaymentForm(contract, null)"
       @edit-payment="(payment) => openPaymentForm(contract, payment)"
       @delete-payment="(payment) => onDeletePayment(contract, payment)"
+      @upload-invoice="(payment, file) => onUploadInvoice(contract, payment, file)"
+      @delete-invoice="(payment) => onDeleteInvoice(contract, payment)"
     />
   </template>
 

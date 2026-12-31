@@ -6,10 +6,11 @@ import {
   createPaymentSchema,
   deleteContractSchema,
   deletePaymentSchema,
+  invoiceSchema,
   updateContractSchema,
   updatePaymentSchema,
 } from './contracts/schemas';
-import { pdfUploadMiddleware, validate } from '../../middlewares';
+import { attachmentUploadMiddleware, pdfUploadMiddleware, validate } from '../../middlewares';
 
 const router = Router();
 
@@ -52,5 +53,16 @@ router.delete(
   validate(deletePaymentSchema),
   contractsController.deletePayment,
 );
+
+// A payment's invoice (PDF or image), stored in GridFS
+const invoicePath = '/debt/contracts/:id/payments/:paymentId/invoice';
+router.put(
+  invoicePath,
+  validate(invoiceSchema),
+  attachmentUploadMiddleware.single('invoice'),
+  contractsController.uploadInvoice,
+);
+router.get(invoicePath, validate(invoiceSchema), contractsController.getInvoice);
+router.delete(invoicePath, validate(invoiceSchema), contractsController.deleteInvoice);
 
 export default router;

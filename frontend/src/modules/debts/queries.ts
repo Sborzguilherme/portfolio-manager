@@ -86,6 +86,18 @@ export const useUpdatePayment = () =>
     }) => debtsApi.updatePayment(contractId, paymentId, input),
   )
 
+type PaymentRef = { contractId: string; paymentId: string }
+
+export const useUploadInvoice = () =>
+  useContractMutation(({ contractId, paymentId, file }: PaymentRef & { file: File }) =>
+    debtsApi.uploadInvoice(contractId, paymentId, file),
+  )
+
+export const useDeleteInvoice = () =>
+  useContractMutation(({ contractId, paymentId }: PaymentRef) =>
+    debtsApi.deleteInvoice(contractId, paymentId),
+  )
+
 export const useDeletePayment = () =>
   useContractMutation(({ contractId, paymentId }: { contractId: string; paymentId: string }) =>
     debtsApi.deletePayment(contractId, paymentId),
