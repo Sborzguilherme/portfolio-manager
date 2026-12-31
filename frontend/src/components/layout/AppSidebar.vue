@@ -155,8 +155,10 @@ const currentTheme = computed(() => themeOptions.find((o) => o.mode === mode.val
   font-size: 0.8rem;
 }
 
+/* Fills the space so the theme switch sits at the bottom, but never shrinks: when the menu is
+   taller than the window, the sidebar scrolls instead of cutting it off */
 .menu {
-  flex: 1;
+  flex: 1 0 auto;
   padding: 0 4px;
 }
 
