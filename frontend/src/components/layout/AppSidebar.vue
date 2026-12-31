@@ -110,6 +110,12 @@ const currentTheme = computed(() => themeOptions.find((o) => o.mode === mode.val
   height: 100%;
 }
 
+/* Nothing in the sidebar shrinks: when it's taller than the window, it scrolls instead of
+   squashing the logo, the menu or the theme switch */
+:deep(.sider-content) > * {
+  flex-shrink: 0;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -155,8 +161,7 @@ const currentTheme = computed(() => themeOptions.find((o) => o.mode === mode.val
   font-size: 0.8rem;
 }
 
-/* Fills the space so the theme switch sits at the bottom, but never shrinks: when the menu is
-   taller than the window, the sidebar scrolls instead of cutting it off */
+/* Fills the space left, so the theme switch sits at the bottom */
 .menu {
   flex: 1 0 auto;
   padding: 0 4px;
