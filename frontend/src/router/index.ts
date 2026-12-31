@@ -48,7 +48,7 @@ export const navRoutes: NavRoute[] = [
         { name: 'investments', title: 'Summary' },
         { name: 'investments-positions', title: 'Stocks & FIIs' },
         { name: 'investments-fixed-income', title: 'Fixed income' },
-        { name: 'investments-income', title: 'Income' },
+        { name: 'investments-income', title: 'Dividends' },
         { name: 'investments-emergency', title: 'Emergency fund' },
       ],
     },
@@ -110,7 +110,7 @@ const router = createRouter({
       path: '/investments/income',
       name: 'investments-income',
       component: () => import('@/modules/investments/pages/IncomePage.vue'),
-      meta: { title: 'Investment income' },
+      meta: { title: 'Dividends' },
     },
     {
       path: '/debts/installments',

@@ -118,7 +118,7 @@ const columns: DataTableColumns<IncomeEntry> = [
 </script>
 
 <template>
-  <PageHeader title="Income" subtitle="Dividends, JCP and FII income received">
+  <PageHeader title="Dividends" subtitle="Dividends, JCP and FII income received">
     <template #actions>
       <NButton
         type="primary"
