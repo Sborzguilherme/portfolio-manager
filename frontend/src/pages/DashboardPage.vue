@@ -114,8 +114,16 @@ const investedParts = computed(() =>
     },
   ].filter((part) => part.value > 0),
 )
-const emergencyCoverage = computed(() =>
-  totalOwed.value && emergencyValue.value ? emergencyValue.value / totalOwed.value : null,
+/**
+ * Which money pays which debt: card installments and contracts come due soon, so only the
+ * emergency fund pays them; the mortgage can be paid from everything invested
+ */
+const shortTermOwed = computed(() => owed.value.installments + owed.value.contracts)
+const mortgageCoverage = computed(() =>
+  owed.value.mortgage ? totalInvested.value / owed.value.mortgage : null,
+)
+const shortTermCoverage = computed(() =>
+  shortTermOwed.value ? emergencyValue.value / shortTermOwed.value : null,
 )
 
 // --- Emergency fund goals, and what clearing every debt on top of each one takes
@@ -131,12 +139,20 @@ const retryGoals = () => {
   retryDebts()
   spending.retry()
 }
+const roundMoney = (value: number) => Math.round(value * 100) / 100
 const goals = computed(() => {
   const perMonth = spending.monthlySpending.value
   if (perMonth === null) return []
   return EMERGENCY_MILESTONES.map((months) => {
-    const toFund = Math.max(0, months * perMonth - emergencyValue.value)
-    return { months, toFund, total: totalOwed.value + toFund }
+    const goal = months * perMonth
+    // The fund pays card installments and contracts and keeps the goal; only it can
+    const fundLeft = emergencyValue.value - shortTermOwed.value - goal
+    const fundShort = roundMoney(Math.max(0, -fundLeft))
+    // The mortgage is paid from the portfolio plus whatever the fund has left over
+    const mortgageShort = roundMoney(
+      Math.max(0, owed.value.mortgage - investmentsValue.value - Math.max(0, fundLeft)),
+    )
+    return { months, goal, fundShort, mortgageShort, total: roundMoney(fundShort + mortgageShort) }
   })
 })
 </script>
@@ -173,13 +189,16 @@ const goals = computed(() => {
             </div>
           </dl>
           <div class="pm-kpi-note">
-            <template v-if="coverage !== null">
-              Your investments cover {{ formatPercent(coverage * 100) }} of what you owe<template
-                v-if="emergencyCoverage !== null"
-                >; the emergency fund alone, {{ formatPercent(emergencyCoverage * 100) }}</template
-              >
+            <template v-if="coverage === null">Nothing owed</template>
+            <template v-else>
+              <div v-if="mortgageCoverage !== null">
+                Investments cover {{ formatPercent(mortgageCoverage * 100) }} of the mortgage
+              </div>
+              <div v-if="shortTermCoverage !== null">
+                The emergency fund covers {{ formatPercent(shortTermCoverage * 100) }} of card
+                installments and contracts
+              </div>
             </template>
-            <template v-else>Nothing owed</template>
           </div>
         </template>
       </div>
@@ -261,28 +280,42 @@ const goals = computed(() => {
 
       <div v-if="goals.length" class="payoff">
         <div class="pm-kpi-label">To pay off every debt and reach</div>
+        <dl class="sources">
+          <div>
+            <dt>Installments and contracts</dt>
+            <dd>{{ formatCurrency(shortTermOwed) }}, paid from the emergency fund</dd>
+          </div>
+          <div>
+            <dt>Mortgage</dt>
+            <dd>{{ formatCurrency(owed.mortgage) }}, paid from everything invested</dd>
+          </div>
+        </dl>
         <table>
           <thead>
             <tr>
               <th scope="col">Goal</th>
-              <th scope="col">Debts</th>
-              <th scope="col">To the fund</th>
+              <th scope="col">Fund short</th>
+              <th scope="col">Mortgage short</th>
               <th scope="col">You need</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="goal in goals" :key="goal.months">
               <th scope="row">{{ goal.months }} months</th>
-              <td>{{ formatCurrency(totalOwed) }}</td>
-              <td>{{ goal.toFund ? formatCurrency(goal.toFund) : 'Reached' }}</td>
+              <td>{{ goal.fundShort ? formatCurrency(goal.fundShort) : '—' }}</td>
+              <td>{{ goal.mortgageShort ? formatCurrency(goal.mortgageShort) : '—' }}</td>
               <td class="strong">{{ formatCurrency(goal.total) }}</td>
             </tr>
           </tbody>
         </table>
         <p class="pm-kpi-note">
-          Everything you owe today plus what the emergency fund is missing for each goal, not
-          counting what the portfolio could cover. With every debt paid there are no debt payments
-          ahead, so here a goal is just its months of spending.
+          The emergency fund ({{ formatCurrency(emergencyValue) }}) pays card installments and
+          contracts and still keeps the goal&apos;s months of spending: <em>fund short</em> is what
+          it lacks for that. The mortgage is paid from the portfolio ({{
+            formatCurrency(investmentsValue)
+          }}) plus whatever the fund has left over: <em>mortgage short</em> is what they lack. With
+          every debt paid there are no debt payments ahead, so a goal here is just its months of
+          spending.
         </p>
       </div>
     </div>
@@ -506,6 +539,34 @@ const goals = computed(() => {
   .goals {
     grid-template-columns: 1fr;
   }
+}
+
+.sources {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sources div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+}
+
+.sources dt {
+  color: var(--pm-text-strong);
+  font-weight: 600;
+}
+
+.sources dt::after {
+  content: ':';
+}
+
+.sources dd {
+  margin: 0;
+  color: var(--pm-text-muted);
 }
 
 .payoff table {
