@@ -6,6 +6,7 @@ import {
   NCard,
   NDataTable,
   NIcon,
+  NSkeleton,
   NSwitch,
   useMessage,
   type DataTableColumns,
@@ -14,7 +15,7 @@ import { AddOutline, CreateOutline, TrashOutline } from '@vicons/ionicons5'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/api/client'
 import { formatCurrency, formatDate } from '@/lib/format'
-import { useMonthlySpending } from '../emergency'
+import { useMonthlySpending, useUpcomingDebtPayments } from '../emergency'
 import EmergencyFundProgress from '../components/EmergencyFundProgress.vue'
 import { useDeleteFixedIncome, useDeleteRedemption, useFixedIncome } from '../queries'
 import {
@@ -118,6 +119,7 @@ const monthOf = (date: string) => `${date.slice(5, 7)}-${date.slice(0, 4)}`
 
 // --- Emergency fund: how many months of spending it would pay for
 const { monthlySpending, basis: spendingBasis } = useMonthlySpending(isEmergency)
+const { payments: upcomingDebt, isPending: debtPending } = useUpcomingDebtPayments()
 const { isDark } = useThemeMode()
 const emergencyColor = computed(() => EMERGENCY_COLORS[isDark.value ? 'dark' : 'light'])
 
@@ -416,10 +418,13 @@ const rowProps = toggleRow<Group>(expanded)
   </NAlert>
 
   <NCard v-if="isEmergency && all.length" :bordered="false" class="section">
+    <NSkeleton v-if="debtPending" text :repeat="5" />
     <EmergencyFundProgress
+      v-else
       :value="totals.value"
       :monthly-spending="monthlySpending"
       :basis="spendingBasis"
+      :payments="upcomingDebt"
       :color="emergencyColor"
     />
   </NCard>

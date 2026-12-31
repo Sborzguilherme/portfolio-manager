@@ -10,7 +10,11 @@ import { formatCurrency } from '@/lib/format'
 import { useExpenseSummary } from '@/modules/expenses/queries'
 import { useInvestmentsSummary } from '@/modules/investments/queries'
 import { EMERGENCY_COLORS, formatPercent } from '@/modules/investments/palette'
-import { EMERGENCY_MILESTONES, useMonthlySpending } from '@/modules/investments/emergency'
+import {
+  EMERGENCY_MILESTONES,
+  useMonthlySpending,
+  useUpcomingDebtPayments,
+} from '@/modules/investments/emergency'
 import EmergencyFundProgress from '@/modules/investments/components/EmergencyFundProgress.vue'
 import { useThemeMode } from '@/theme/mode'
 import { useContracts, useInstallmentDebts, useMortgage } from '@/modules/debts/queries'
@@ -116,6 +120,8 @@ const emergencyCoverage = computed(() =>
 
 // --- Emergency fund goals, and what clearing every debt on top of each one takes
 const spending = useMonthlySpending()
+// Debts are already loaded above: same queries, so this just reads them by month
+const upcomingDebt = useUpcomingDebtPayments(now)
 const goalsPending = computed(() => balancePending.value || spending.isPending.value)
 const goalsFailed = computed(() =>
   investments.isError.value ? investments : (debtsFailed.value ?? spending.failed.value ?? null),
@@ -249,6 +255,7 @@ const goals = computed(() => {
         :value="emergencyValue"
         :monthly-spending="spending.monthlySpending.value"
         :basis="spending.basis.value"
+        :payments="upcomingDebt.payments.value"
         :color="emergencyColor"
       />
 
@@ -274,7 +281,8 @@ const goals = computed(() => {
         </table>
         <p class="pm-kpi-note">
           Everything you owe today plus what the emergency fund is missing for each goal, not
-          counting what the portfolio could cover.
+          counting what the portfolio could cover. With every debt paid there are no debt payments
+          ahead, so here a goal is just its months of spending.
         </p>
       </div>
     </div>

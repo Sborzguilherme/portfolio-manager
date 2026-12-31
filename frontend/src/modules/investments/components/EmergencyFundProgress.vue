@@ -3,37 +3,38 @@ import { computed } from 'vue'
 import { NIcon } from 'naive-ui'
 import { CheckmarkCircle } from '@vicons/ionicons5'
 import { formatCurrency } from '@/lib/format'
-import { EMERGENCY_MILESTONES } from '../emergency'
+import { EMERGENCY_MILESTONES, emergencyPlan } from '../emergency'
 
-/** How many months of spending the emergency fund covers, against the 3, 6 and 12 month goals */
+/**
+ * How many months the emergency fund covers, each month costing its spending plus the debt
+ * payments due in it, against the 3, 6 and 12 month goals
+ */
 const props = defineProps<{
   value: number
   /** Monthly spending; null when there's none recorded */
   monthlySpending: number | null
   /** How it was worked out, e.g. "your average over the last 3 full months" */
   basis: string
+  /** Debt payments due in each month from next month on */
+  payments: number[]
   /** Fill color of the bar */
   color?: string
 }>()
 
 const LAST = EMERGENCY_MILESTONES[EMERGENCY_MILESTONES.length - 1]
 
-const covered = computed(() => (props.monthlySpending ? props.value / props.monthlySpending : null))
+const plan = computed(() => emergencyPlan(props.value, props.monthlySpending, props.payments))
+const covered = computed(() => plan.value?.covered ?? null)
 // Rounded down, so it never reads 3 months while the 3 month goal is still short
 const formatMonths = (months: number) =>
   (Math.floor(months * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
 
 const milestones = computed(() =>
-  EMERGENCY_MILESTONES.map((months) => {
-    const target = props.monthlySpending ? months * props.monthlySpending : 0
-    return {
-      months,
-      target,
-      missing: Math.max(0, target - props.value),
-      reached: covered.value !== null && covered.value >= months,
-      position: `${(months / LAST) * 100}%`,
-    }
-  }),
+  EMERGENCY_MILESTONES.map((months, index) => ({
+    months,
+    ...plan.value?.goals[index],
+    position: `${(months / LAST) * 100}%`,
+  })),
 )
 const fill = computed(() => `${Math.min(1, (covered.value ?? 0) / LAST) * 100}%`)
 const next = computed(() => milestones.value.find((m) => !m.reached))
@@ -50,7 +51,8 @@ const next = computed(() => milestones.value.find((m) => !m.reached))
       </div>
       <div v-if="covered !== null" class="next">
         <template v-if="next">
-          <strong>{{ formatCurrency(next.missing) }}</strong> to go for {{ next.months }} months
+          <strong>{{ formatCurrency(next.missing ?? 0) }}</strong> to go for
+          {{ next.months }} months
         </template>
         <template v-else>All goals reached</template>
       </div>
@@ -62,7 +64,7 @@ const next = computed(() => milestones.value.find((m) => !m.reached))
       :aria-valuenow="covered ?? 0"
       aria-valuemin="0"
       :aria-valuemax="LAST"
-      :aria-label="`Emergency fund covers ${covered === null ? 'no' : formatMonths(covered)} months of spending`"
+      :aria-label="`Emergency fund covers ${covered === null ? 'no' : formatMonths(covered)} months of spending and debt payments`"
     >
       <div class="track">
         <span class="fill" :style="{ width: fill, background: color ?? 'var(--pm-accent)' }" />
@@ -87,16 +89,21 @@ const next = computed(() => milestones.value.find((m) => !m.reached))
           <NIcon v-if="m.reached" :size="16" class="check"><CheckmarkCircle /></NIcon>
           {{ m.months }} months
         </span>
-        <span class="target">{{ formatCurrency(m.target) }}</span>
+        <span class="target">{{ formatCurrency(m.target ?? 0) }}</span>
+        <span class="parts">
+          {{ formatCurrency(m.spending ?? 0) }} spending + {{ formatCurrency(m.debt ?? 0) }} debts
+        </span>
         <span class="left">
-          {{ m.reached ? 'Reached' : `${formatCurrency(m.missing)} to go` }}
+          {{ m.reached ? 'Reached' : `${formatCurrency(m.missing ?? 0)} to go` }}
         </span>
       </li>
     </ul>
 
     <p class="pm-kpi-note">
       <template v-if="monthlySpending !== null">
-        Months of spending, at {{ formatCurrency(monthlySpending) }} a month: {{ basis }}.
+        Each month costs {{ formatCurrency(monthlySpending) }} of spending ({{ basis }}) plus the
+        debt payments due in it: card installments, mortgage installments and contracts expected
+        that month, starting next month.
       </template>
       <template v-else>Record some expenses to see how many months of spending it covers.</template>
     </p>
@@ -204,6 +211,11 @@ const next = computed(() => milestones.value.find((m) => !m.reached))
   color: var(--pm-text-strong);
   font-size: 1.05rem;
   font-weight: 650;
+}
+
+.parts {
+  color: var(--pm-text-muted);
+  font-size: 0.8rem;
 }
 
 .left {
